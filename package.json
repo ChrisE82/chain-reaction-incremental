@@ -13,6 +13,8 @@
     "balance:sim": "node tools/balance-sim/sim.mjs",
     "balance:optimize": "node tools/balance-sim/optimize.mjs",
     "balance:compare": "node tools/balance-sim/compare.mjs",
+    "balance:physics": "node --import ./tools/physics-sim/register.mjs tools/physics-sim/run.js",
+    "balance:parity": "node --import ./tools/physics-sim/register.mjs tools/physics-sim/parity.mjs",
     "playfab:setup": "node tools/setup-playfab-stats.mjs",
     "security": "snyk test"
   },

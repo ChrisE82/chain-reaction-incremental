@@ -4,3 +4,4 @@ android/
 .DS_Store
 tools/balance-sim/output/
 .env
+tools/physics-sim/out/
