@@ -2162,60 +2162,84 @@ function findCheapestColorUpgrade(st) {
   return best
 }
 
-// ── Suggested upgrade scoring ─────────────────────────────────────────────
-// score = typeWeight * marginalGain / cost^0.65
+// ── Suggested upgrade ────────────────────────────────────────────────────
+// Scores every color × stat buy by how much it raises the expected payout of
+// one tap for THIS build, per coin. Uses the same stat pipeline as the balls on
+// the board (relic-adjusted levels, relic stat effects, special-ball mults).
 //
-// Chain infrastructure (speed, diameter, duration) ranks highest — fast, big,
-// long-lasting balls must come first so chains actually form.
-// Value is deprioritized and gated until a bucket has enough infra levels.
-const UPGRADE_TYPE_WEIGHT = { speed: 1.20, diameter: 1.15, duration: 1.10, value: 0.80 }
-const UPGRADE_TYPE_ORDER  = ['speed', 'diameter', 'duration', 'value']
-
-// A bucket must have this many combined levels of speed+diameter+duration before
-// value upgrades are ever suggested for it.
-const CHAIN_INFRA_THRESHOLD = 4
-
-function getUpgradeStatValue(upgradeType, bkt) {
-  const stats = statsFromBucket(bkt)
-  switch (upgradeType) {
-    case 'value':    return stats.value
-    case 'speed':    return stats.speed
-    case 'diameter': return stats.maxRadius
-    case 'duration': return stats.holdMs
-    default:         return 1
+// Chain model (blasts stay where they popped):
+//  - A held blast catches balls in its own area, plus balls that run INTO it
+//    while it is held: swept area ≈ π(r+b)² + 2(r+b) · v̄ · hold, where v̄ is the
+//    average speed of the other balls. So Size, Hold and Speed multiply.
+//  - Branching R = density × mean catch area. Expected chain length is the
+//    subcritical 1/(1−R) or the percolating share of the board, whichever is larger.
+//  - Payout ≈ length × mean ball value × (1 + chain multiplier), with relic chain bonuses.
+function ballStatsFor(st, colorKey, ballType, fx) {
+  const bkt   = relicBucket(st, colorKey)
+  const stats = applyRelicStats(statsFromBucket(bkt), colorKey, st, bkt)
+  stats.speed *= fx.speedMult; stats.maxRadius *= fx.radiusMult; stats.holdMs *= fx.durationMult
+  const def = ballType !== 'normal' ? SpecialBallDefs[ballType] : null
+  if (def) {
+    if (def.speedMult)    stats.speed     *= def.speedMult
+    if (def.radiusMult)   stats.maxRadius *= def.radiusMult
+    if (def.durationMult) stats.holdMs    *= def.durationMult
+    if (def.growMs)       stats.growMs     = def.growMs
   }
+  return stats
+}
+
+function expectedTapPayout(st) {
+  const fx = relicFx()
+  const balls = []
+  for (const c of COLOR_ORDER) {
+    const bkt = st.colorBuckets[c]
+    if (!bkt) continue
+    const n = bkt.ballsOwned ?? 0
+    if (n > 0) { const s = ballStatsFor(st, c, 'normal', fx); for (let i = 0; i < n; i++) balls.push(s) }
+    for (const t of bkt.specialBalls ?? []) balls.push(ballStatsFor(st, c, t, fx))
+  }
+  const N = balls.length
+  if (N < 2) return 0
+  const scale = getArenaScale(N)
+  const area  = VIRTUAL_W * VIRTUAL_H * scale * scale
+  const vBar  = balls.reduce((a, b) => a + b.speed, 0) / N * 0.06   // world units per ms (speed is per 60 fps frame)
+  let catchSum = 0, valueSum = 0
+  for (const b of balls) {
+    const r = b.maxRadius + BALL_RADIUS
+    const live = b.holdMs + 0.5 * (b.growMs + b.shrinkMs)
+    catchSum += Math.PI * r * r + 2 * r * vBar * live
+    valueSum += b.value
+  }
+  const R = (N - 1) / area * (catchSum / N)
+  // Share of the board a chain reaches once it percolates: x = 1 − e^(−R·x).
+  let x = 0
+  if (R > 1) { x = 0.5; for (let i = 0; i < 30; i++) x = 1 - Math.exp(-R * x) }
+  const sub = R < 1 ? 1 / (1 - R) : N
+  const L   = Math.max(1, Math.min(N, Math.max(sub, N * x)))
+  const base  = L * (valueSum / N)
+  const Lr    = Math.round(L)
+  const mult  = getChainMultiplier(Lr)
+  const bonus = relicChainBonus(st.relics, Lr, mult > 0 ? base * mult : 0)
+  return base + bonus
 }
 
 // Returns { color, upgradeType, cost, score, marginalGain } for the best upgrade.
-// Falls back to best-scoring overall (button disabled) when broke.
+// Falls back to the best-scoring one overall when nothing is affordable.
 function findSuggestedColorUpgrade(st) {
-  const cycle        = getColorOrderProgress(st).cycle
-  let bestAffordable = null
-  let bestAny        = null
-
+  const cycle = getColorOrderProgress(st).cycle
+  const now   = expectedTapPayout(st)
+  let bestAffordable = null, bestAny = null
   for (const colorKey of COLOR_ORDER) {
     const bkt = st.colorBuckets[colorKey]
-    if (!bkt || bkt.ballsOwned === 0) continue
-
-    // Gate: value is only considered once a bucket has enough chain infrastructure.
-    const infraScore = (bkt.speedLevel ?? 0) + (bkt.diameterLevel ?? 0) + (bkt.durationLevel ?? 0)
-    const chainReady = infraScore >= CHAIN_INFRA_THRESHOLD
-
-    for (const upgradeType of UPGRADE_TYPE_ORDER) {
-      if (!chainReady && upgradeType === 'value') continue
-
-      const level    = bkt[upgradeType + 'Level'] ?? 0
-      const cost     = colorUpgradeCost(upgradeType, level, cycle, colorKey)
-      const curVal   = getUpgradeStatValue(upgradeType, bkt)
-      const nextBkt  = { ...bkt, [upgradeType + 'Level']: level + 1 }
-      const nextVal  = getUpgradeStatValue(upgradeType, nextBkt)
-      if (curVal <= 0) continue
-      const marginalGain = (nextVal - curVal) / curVal
-      const score        = UPGRADE_TYPE_WEIGHT[upgradeType] * marginalGain / Math.pow(cost, 0.65)
-      const cand         = { color: colorKey, upgradeType, cost, score, marginalGain }
-      if (cost <= st.coins) {
-        if (!bestAffordable || score > bestAffordable.score) bestAffordable = cand
-      }
+    if (!bkt || ((bkt.ballsOwned ?? 0) === 0 && !(bkt.specialBalls?.length))) continue
+    for (const upgradeType of ['value', 'diameter', 'duration', 'speed']) {
+      const level = bkt[upgradeType + 'Level'] ?? 0
+      const cost  = colorUpgradeCost(upgradeType, level, cycle, colorKey)
+      const next  = { ...st, colorBuckets: { ...st.colorBuckets, [colorKey]: { ...bkt, [upgradeType + 'Level']: level + 1 } } }
+      const gain  = expectedTapPayout(next) - now
+      const score = gain / Math.max(1, cost)
+      const cand  = { color: colorKey, upgradeType, cost, score, marginalGain: now > 0 ? gain / now : 0 }
+      if (cost <= st.coins && (!bestAffordable || score > bestAffordable.score)) bestAffordable = cand
       if (!bestAny || score > bestAny.score) bestAny = cand
     }
   }
