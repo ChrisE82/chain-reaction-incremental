@@ -53,6 +53,9 @@ export function playRun(botSpec, seed, { maxRounds = MAX_ROUNDS, fps = FPS, knob
   const rounds = []
   while (sim.st.round.number <= maxRounds) {
     while (!sim.roundOver) {
+      // Let a refill or chain finish first, so a bot whose taps clear the board
+      // still gets to shop mid-round (otherwise mid() never sees canTap()).
+      for (let i = 0; i < 3000 && !canTap(sim) && !sim.roundOver && sim.st.round.clicksLeft > 0; i++) step(sim)
       if (canTap(sim)) mid(sim)
       const before = sim.rs.taps
       aim(sim)

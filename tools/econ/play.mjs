@@ -1,6 +1,7 @@
 // node --import ./tools/physics-sim/register.mjs tools/econ/play.mjs [runs] [bots] [paramsJSON]
 import { installEcon, installValueCurve, DEFAULTS } from './v2.js'
 import { playRun } from '../physics-sim/run.js'
+import './aim.js'
 const RUNS = +(process.argv[2] ?? 8)
 const BOTS = (process.argv[3] ?? 'greedy/quickbar-surplus/priority,patient/roi/roi').split(',')
 const P = { ...DEFAULTS, ...JSON.parse(process.argv[4] ?? '{}') }

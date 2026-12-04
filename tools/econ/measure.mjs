@@ -2,10 +2,12 @@
 // node --import ./tools/physics-sim/register.mjs tools/econ/measure.mjs <aim> <rounds> <vw>x<vh> N1,N2.. L1,L2..
 import { createRun, startRound, canTap, step, settle, COLOR_ORDER } from '../physics-sim/engine.js'
 import { AIMS } from '../physics-sim/bots.js'
-const [aimK = 'patient', R = '4', arena = '212x119', Ns = '6,12,18', Ls = '0,4,8'] = process.argv.slice(2)
+import './aim.js'
+const main = process.argv[1].endsWith('measure.mjs')
+const [aimK = 'patient', R = '4', arena = '212x119', Ns = '6,12,18', Ls = '0,4,8'] = main ? process.argv.slice(2) : []
 const [vw, vh] = arena.split('x').map(Number)
-const aim = AIMS[aimK]
-export function measure(N, L, { rounds = +R, valueLevel = 0, tapLevel = 0 } = {}) {
+export function measure(N, L, { rounds = +R, valueLevel = 0, tapLevel = 0, aim = aimK, stat = null, extra = 0 } = {}) {
+  const aimF = AIMS[aim]
   const out = []
   for (let s = 0; s < rounds; s++) {
     const sim = createRun({ seed: 5000 + s * 7919 + N * 31 + L, vw, vh })
@@ -13,6 +15,7 @@ export function measure(N, L, { rounds = +R, valueLevel = 0, tapLevel = 0 } = {}
       const b = sim.st.colorBuckets[c]
       b.ballsOwned = Math.floor(N / 6) + (i < N % 6 ? 1 : 0)
       b.speedLevel = b.diameterLevel = b.durationLevel = L
+      if (stat) b[stat + 'Level'] += extra
       b.valueLevel = valueLevel
     })
     sim.st.totalBallsPurchased = N
@@ -23,7 +26,7 @@ export function measure(N, L, { rounds = +R, valueLevel = 0, tapLevel = 0 } = {}
     let best = 0
     while (!sim.roundOver) {
       const before = sim.rs.taps
-      aim(sim)
+      aimF(sim)
       if (sim.rs.taps === before && !sim.roundOver) step(sim)
       settle(sim)
     }
@@ -35,7 +38,7 @@ export function measure(N, L, { rounds = +R, valueLevel = 0, tapLevel = 0 } = {}
   const geo = Math.exp(out.reduce((a, x) => a + Math.log(Math.max(1, x.earned)), 0) / out.length)
   return { N, L, mean, geo, med: out[Math.floor(out.length / 2)].earned, best: Math.max(...out.map(x => x.best)), pops: out.reduce((a, x) => a + x.pops, 0) / out.length }
 }
-if (process.argv[1].endsWith('measure.mjs')) {
+if (main) {
   const t0 = Date.now()
   for (const N of Ns.split(',').map(Number)) {
     const row = []

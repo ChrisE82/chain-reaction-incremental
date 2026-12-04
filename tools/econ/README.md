@@ -16,3 +16,18 @@ SEED=1000 node $R tools/econ/log.mjs patient/builder-safe/priority "$(cat tools/
 `chosen2.json` is the proposal in the design doc. New bot buying policies:
 `builder` (cheapest weighted option, spends all surplus) and `builder-safe`
 (same, keeps 1.6x the quota).
+
+## Aims added (tools/econ/aim.js)
+
+- `skilled` — hold-aware: for each ball, counts balls whose straight-line path
+  passes inside its explosion while it grows and holds; waits up to 6 s for the
+  best moment. Stand-in for a good human. Reference bot for `chosen3.json`.
+- `planner` / `planner-lite` — plays every candidate tap (each ball and close
+  pair, every 0.2 s / 0.4 s for 6 s) to the end of its chain, including the
+  clear bonus, and takes the biggest total. A ceiling no human reaches.
+
+`statvalue.mjs` measures what +dL of Hold, Size or Speed is worth per aim.
+`chosen3.json` is the current proposal (retuned for `skilled`).
+
+`run.js` fix: bots now wait for a refill to finish before mid-round shopping;
+before, a bot whose taps cleared the board never shopped mid-round.
