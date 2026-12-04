@@ -2,7 +2,9 @@
 // Growing board, drifting blasts, linear uncapped stats, shared price counter (equal spend = equal total levels).
 // NO_MAIN=1 CONST_DENSITY=1 node --import ./tools/physics-sim/register.mjs tools/econ/relics2.mjs <worker> <workers> <rounds> <mode> [sets]
 //   mode: pairs | trios | list (sets = "a,b;c,d")
-import { ECON, CHAIN, createRun, startRound, step, settle, COLOR_ORDER } from '../physics-sim/engine.js'
+import { ECON, CHAIN, createRun, startRound, step, settle, COLOR_ORDER, SpecialBallDefs } from '../physics-sim/engine.js'
+// Chris: Anchor = slow, large, long hold.
+Object.assign(SpecialBallDefs.anchor, { speedMult: 0.3, radiusMult: 1.5, durationMult: 2.0 })
 import { AIMS } from '../physics-sim/bots.js'
 import './aim.js'
 const [W = '0', NW = '1', R = '6', MODE = 'pairs', SETS = ''] = process.argv.slice(2)
@@ -64,7 +66,7 @@ export const BUILDS = {
   'warm-size+red-mix': { ...add(WARM, { diameter: 6 }), red: { diameter: 6, duration: 6, speed: 6 } },
   'even':       add(COLOR_ORDER, { diameter: 2, duration: 2, speed: 2 }),
 }
-function runOnce(build, set, seed) {
+function runOnce(build, set, seed, specials = []) {
   active = set; CHAIN.drift = 1; ECON.boardMult = 1
   const sim = createRun({ seed, vw: 212, vh: 119, constDensity: true })
   for (const c of COLOR_ORDER) {
@@ -74,6 +76,7 @@ function runOnce(build, set, seed) {
     for (const [k, v] of Object.entries(BUILDS[build][c] || {})) b[k + 'Level'] += v
   }
   sim.st.totalBallsPurchased = 24
+  for (const sp of specials) { const [c, t] = sp.split(':'); if (t === 'ball') { sim.st.colorBuckets[c].ballsOwned++; sim.st.totalBallsPurchased++ } else sim.st.colorBuckets[c].specialBalls.push(t) }
   sim.st.relics = set.map(k => RELICS[k].relic).filter(Boolean)
   sim.fx = null
   for (const k of set) { RELICS[k].setup?.(sim); if (RELICS[k].board) ECON.boardMult *= RELICS[k].board }
@@ -88,12 +91,16 @@ let sets = [[]]
 if (MODE === 'pairs') { sets.push(...keys.map(k => [k])); for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) sets.push([keys[i], keys[j]]) }
 else if (MODE === 'trios') { sets = []; for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) for (let k = j + 1; k < keys.length; k++) sets.push([keys[i], keys[j], keys[k]]) }
 else sets = SETS.split(';').map(s => s ? s.split(',') : [])
+const SPECIALS = process.env.SPECIALS ? process.env.SPECIALS.split('|').map(x => x ? x.split(',') : []) : [[]]
 const builds = process.env.BUILDS ? process.env.BUILDS.split(',') : Object.keys(BUILDS)
 let i = 0
-for (const b of builds) for (const s of sets) {
+for (const b of builds) for (const s of sets) for (const sp of SPECIALS) {
   if (i++ % +NW !== +W) continue
+  // FOCUS: put specials in the build's focus color (red for warm builds, blue for cool)
+  const fc = b.includes('cool') ? 'blue' : 'red'
+  const spc = sp.map(x => x.includes(':') ? x : fc + ':' + x)
   const out = []
-  for (let r = 0; r < +R; r++) out.push(runOnce(b, s, 7000 + r * 7919))
+  for (let r = 0; r < +R; r++) out.push(runOnce(b, s, 7000 + r * 7919, spc))
   const geo = Math.exp(out.reduce((a, x) => a + Math.log(Math.max(1, x)), 0) / out.length)
-  console.log(JSON.stringify({ build: b, set: s.join('+') || 'none', geo: Math.round(geo) }))
+  console.log(JSON.stringify({ build: b, set: s.join('+') || 'none', sp: sp.join(',') || '-', geo: Math.round(geo) }))
 }
