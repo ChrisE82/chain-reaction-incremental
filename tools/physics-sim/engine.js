@@ -34,6 +34,8 @@ export const VIRTUAL_W = 267
 export const VIRTUAL_H = 150
 // Economy experiment hooks (tools/econ). null = use the game's own formulas.
 // ballCost(st) · upgradeCost(st, color, type) · tapCost(st, stat) · goal(round) · storeCost(st, kind, id)
+// Chain depth prototype: balls of generation >= CHAIN.depth explode but don't spread.
+export const CHAIN = { depth: Infinity }
 export const ECON = { ballCost: null, upgradeCost: null, tapCost: null, goal: null, storeCost: null }
 const BALL_RADIUS           = 2.4
 const BALL_COLLISION_RADIUS = BALL_RADIUS * 1.15
@@ -257,7 +259,7 @@ function endChain(sim) {
   }
 }
 
-function triggerBall(sim, b) {
+function triggerBall(sim, b, gen = 1) {
   if (b.state !== 'idle') return
   if (sim.chain) {
     const key = b.id + ':' + b.spawnGen
@@ -266,6 +268,7 @@ function triggerBall(sim, b) {
   }
   sim.wasBoardActive = true
   b.state = 'expanding'; b.expTimer = 0; b.curRadius = 0
+  b.gen = gen
   b.vx = 0; b.vy = 0
   const coins = Math.round(b.value * relicFx(sim).coinMult)
   if (sim.chain) {
@@ -580,9 +583,10 @@ export function step(sim) {
     else if (b.state === 'idle' && getSpawnScale(b) >= 0.8) idle.push(b)
   }
   for (const src of trig) {
+    if ((src.gen || 1) >= CHAIN.depth) continue
     for (const b of idle) {
       const dx = b.x - src.x, dy = b.y - src.y
-      if (Math.sqrt(dx * dx + dy * dy) < src.curRadius + b.collisionRadius) triggerBall(sim, b)
+      if (Math.sqrt(dx * dx + dy * dy) < src.curRadius + b.collisionRadius) triggerBall(sim, b, (src.gen || 1) + 1)
     }
   }
 
