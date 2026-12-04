@@ -905,6 +905,20 @@ const _TARGET_FRAME_MS = _isMobile ? 1000 / 30 : 1000 / 60
 // ─── Fast-forward (hold right mouse button) ──────────────────────────────
 const FAST_FORWARD_STEPS = 4
 let fastForwardHeld = false
+const GAME_SPEEDS = [1, 2, 5, 10]
+let gameSpeed = 1
+try { const v = +localStorage.getItem('cr_game_speed'); if (GAME_SPEEDS.includes(v)) gameSpeed = v } catch (_) {}
+function setGameSpeed(v) {
+  gameSpeed = v
+  try { localStorage.setItem('cr_game_speed', String(v)) } catch (_) {}
+  const btn = document.getElementById('btn-game-speed')
+  if (btn) { btn.textContent = v + '×'; btn.classList.toggle('fast', v > 1) }
+}
+document.getElementById('btn-game-speed')?.addEventListener('click', e => {
+  e.stopPropagation()
+  setGameSpeed(GAME_SPEEDS[(GAME_SPEEDS.indexOf(gameSpeed) + 1) % GAME_SPEEDS.length])
+})
+setGameSpeed(gameSpeed)
 function canFastForward() {
   return !currentChain && tapCircles.length === 0 && !balls.some(isExplosivelyActive)
 }
@@ -940,11 +954,15 @@ function loop(ts) {
   ctx.scale(gameScale, gameScale)
   ctx.beginPath(); ctx.rect(0, 0, VIRTUAL_W, VIRTUAL_H); ctx.clip()
 
+  // Game speed: run the normal fixed-size update several times per frame instead of
+  // a bigger dt, so physics and collisions are identical to 1× (no tunnelling).
+  // Holding right-click adds ×4 on top, but only while lining up a shot.
   update(dt)
-  // Fast-forward while lining up a shot: extra update steps, only while nothing is
-  // exploding and no chain/tap is live (stops the moment a chain starts).
-  if (fastForwardHeld && !introMode) {
-    for (let i = 1; i < FAST_FORWARD_STEPS && canFastForward(); i++) update(dt)
+  if (!introMode) {
+    for (let i = 1; i < gameSpeed; i++) update(dt)
+    if (fastForwardHeld) {
+      for (let i = gameSpeed; i < gameSpeed * FAST_FORWARD_STEPS && canFastForward(); i++) update(dt)
+    }
   }
 
   // During the intro-to-game zoom tween, pin the first ball to the current world

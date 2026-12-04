@@ -2596,3 +2596,20 @@ body.gp-active * { cursor: none !important; }
 /* Upgrade row items in sidebar should be more compact */
 #shop-body .upg-row { min-height: 8vh; }
 
+
+/* Game speed button (1x / 2x / 5x / 10x) */
+.hud-speed-btn {
+  all: unset;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.2em;
+  padding: 0 clamp(0.8rem, 1.4vw, 1.6rem);
+  font-family: 'Orbitron', monospace;
+  font-size: clamp(0.95rem, 2.2vh, 1.6rem);
+  font-weight: 700;
+  color: var(--color-primary, #00c8ff);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.hud-speed-btn.fast { color: #ffe500; text-shadow: 0 0 8px rgba(255,229,0,0.6); }
