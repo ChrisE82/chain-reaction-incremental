@@ -52,7 +52,7 @@ const MAX_TAP_CLICKS        = 1
 // opts.constDensity: experiment — past 12 balls the arena keeps growing so
 // ball density stays constant (scale = sqrt(n / 12)) instead of capping at 1.2.
 function arenaScaleFor(sim, n) {
-  return sim.opts.constDensity && n > 12 ? Math.sqrt(n / 12) : getArenaScale(n)
+  return sim.opts.constDensity && n > 12 ? Math.sqrt(n / 12) * (ECON.boardMult || 1) : getArenaScale(n)
 }
 
 export function getArenaScale(n) {
@@ -173,7 +173,7 @@ function ballStats(sim, colorKey, ballType) {
   const fx = relicFx(sim)
   const bkt = resolvedBucket(sim.st, colorKey, fx)
   const stats = statsFromBucket(bkt)
-  if (ECON.stats) ECON.stats(stats, bkt)
+  if (ECON.stats) ECON.stats(stats, bkt, colorKey, sim)
   stats.speed     *= fx.speedMult
   stats.maxRadius *= fx.radiusMult * sim.opts.radiusMult
   stats.holdMs     = Math.round(stats.holdMs * fx.durationMult)
