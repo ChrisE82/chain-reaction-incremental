@@ -8,11 +8,11 @@ Object.assign(SpecialBallDefs.anchor, { speedMult: 0.3, radiusMult: 1.5, duratio
 import { AIMS } from '../physics-sim/bots.js'
 import './aim.js'
 const [W = '0', NW = '1', R = '6', MODE = 'pairs', SETS = ''] = process.argv.slice(2)
-CHAIN.drift = 1
+CHAIN.drift = +(process.env.DRIFT ?? 1)
 const WARM = ['red', 'orange', 'yellow'], COOL = ['violet', 'blue', 'green']
 const LV = (b, k) => b[k + 'Level'] || 0
 const STATS = ['diameter', 'duration', 'speed']
-const KS = { diameter: 0.12, duration: +(process.env.KH || 0.2), speed: 0.12 }
+const KS = { diameter: 0.12, duration: +(process.env.KH || 0.2), speed: +(process.env.KS || 0.12) }
 const BASE = { diameter: ['maxRadius', 8.5], duration: ['holdMs', 650], speed: ['speed', 0.45] }
 // Re-derive a stat as if this color's level were `lv`.
 const setLv = (st, b, k, lv) => { const [f] = BASE[k]; st[f] *= (1 + KS[k] * lv) / (1 + KS[k] * LV(b, k)) }
@@ -49,6 +49,8 @@ export const RELICS = {
   cramped:  { name: 'Cramped',       desc: 'Board 20% smaller; Speed -40%', board: 0.8, fx: st => { st.speed *= 0.6 } },
 }
 let active = []
+// BALLS env: per-color ball counts, e.g. 'violet:2,blue:2,green:2' (burned builds)
+const BALLS = Object.fromEntries((process.env.BALLS || '').split(',').filter(Boolean).map(x => { const [c, n] = x.split(':'); return [c, +n] }))
 ECON.chainBonus = (sim, c, bonus) => { for (const k of active) if (RELICS[k].chainBonus) bonus = RELICS[k].chainBonus(sim, c, bonus); return bonus }
 ECON.stats = (st, b, c, sim) => {
   for (const k of STATS) { const [f, v] = BASE[k]; st[f] = v * (1 + KS[k] * LV(b, k)) }
@@ -71,15 +73,15 @@ export const BUILDS = {
   'even':       add(COLOR_ORDER, { diameter: 2, duration: 2, speed: 2 }),
 }
 function runOnce(build, set, seed, specials = []) {
-  active = set; CHAIN.drift = 1; ECON.boardMult = 1
+  active = set; CHAIN.drift = +(process.env.DRIFT ?? 1); ECON.boardMult = 1
   const sim = createRun({ seed, vw: 212, vh: 119, constDensity: true })
   for (const c of COLOR_ORDER) {
     const b = sim.st.colorBuckets[c]
-    b.ballsOwned = 4
+    b.ballsOwned = BALLS[c] ?? 4
     b.speedLevel = b.diameterLevel = b.durationLevel = 4
     for (const [k, v] of Object.entries(BUILDS[build][c] || {})) b[k + 'Level'] += v
   }
-  sim.st.totalBallsPurchased = 24
+  sim.st.totalBallsPurchased = COLOR_ORDER.reduce((a, c) => a + (BALLS[c] ?? 4), 0)
   for (const sp of specials) { const [c, t] = sp.split(':'); if (t === 'ball') { sim.st.colorBuckets[c].ballsOwned++; sim.st.totalBallsPurchased++ } else sim.st.colorBuckets[c].specialBalls.push(t) }
   sim.st.relics = set.flatMap(k => RELICS[k].relics || (RELICS[k].relic ? [RELICS[k].relic] : []))
   sim.fx = null
