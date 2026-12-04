@@ -902,6 +902,13 @@ function addBallForColor(colorKey) {
 // ─── Main loop ────────────────────────────────────────────────────────────
 const _TARGET_FRAME_MS = _isMobile ? 1000 / 30 : 1000 / 60
 
+// ─── Fast-forward (hold right mouse button) ──────────────────────────────
+const FAST_FORWARD_STEPS = 4
+let fastForwardHeld = false
+function canFastForward() {
+  return !currentChain && tapCircles.length === 0 && !balls.some(isExplosivelyActive)
+}
+
 function loop(ts) {
   requestAnimationFrame(loop)
   if (document.hidden) return
@@ -934,6 +941,11 @@ function loop(ts) {
   ctx.beginPath(); ctx.rect(0, 0, VIRTUAL_W, VIRTUAL_H); ctx.clip()
 
   update(dt)
+  // Fast-forward while lining up a shot: extra update steps, only while nothing is
+  // exploding and no chain/tap is live (stops the moment a chain starts).
+  if (fastForwardHeld && !introMode) {
+    for (let i = 1; i < FAST_FORWARD_STEPS && canFastForward(); i++) update(dt)
+  }
 
   // During the intro-to-game zoom tween, pin the first ball to the current world
   // centre. The camera already maps (arenaW/2, arenaH/2) to screen centre, so this
@@ -2927,8 +2939,19 @@ function screenToWorld(sx, sy) {
   ]
 }
 
+canvas.addEventListener('contextmenu', e => e.preventDefault())
+canvas.addEventListener('pointerdown', e => {
+  if (e.button === 2) { fastForwardHeld = true; e.preventDefault(); return }
+}, true)
+function _ffRelease(e) {
+  if (e.button === 2 || e.buttons === 0) fastForwardHeld = false
+}
+window.addEventListener('pointerup', _ffRelease)
+window.addEventListener('pointercancel', _ffRelease)
+window.addEventListener('blur', () => { fastForwardHeld = false })
 canvas.addEventListener('pointerdown', e => {
   if (!e.isPrimary) return    // ignore secondary touch points (pinch, etc.)
+  if (e.button === 2) return   // right button = fast-forward, never a shot
   e.preventDefault()
   if (introCompleting || introTweening) return // no input during transition or zoom tween
 
