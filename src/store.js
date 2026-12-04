@@ -86,7 +86,7 @@ export function chainEndBonus(chainLength, chainBaseValue) {
 // equal spend buys equal levels in any stat (no single best stat).
 //   cost = base × 1.12^(this color's Size+Hold+Speed levels) × 1.04^(all colors' levels)
 // Value keeps its own per-color curve. `level`/`cycle` kept for call-site compatibility.
-const V2_STAT_BASE   = { speed: 56, diameter: 35, duration: 28 }
+const V2_STAT_BASE   = { speed: 25, diameter: 25, duration: 25 }
 const V2_COLOR_GROWTH  = 1.12
 const V2_GLOBAL_GROWTH = 1.04
 const _statLv = b => (b?.speedLevel ?? 0) + (b?.diameterLevel ?? 0) + (b?.durationLevel ?? 0)
@@ -104,7 +104,7 @@ export function colorUpgradeCost(upgradeType, level, cycle = 0, colorKey = null)
 
 // ─── Ball purchase costs ──────────────────────────────────────────────────
 
-// Economy v2 (first guess): each ball ×1.3, matching the ~×1.3 income a ball adds
+// Economy v2 (sim-fitted with a sensible-shopping bot): each ball ×1.25
 // to a fully chaining board now that the arena keeps growing with ball count.
 // Priced on balls you OWN now (burning a ball drops the price back), not on how
 // many you've ever bought. Order relics (Warm/Cool Order) make balls x1.5.
@@ -118,7 +118,7 @@ export function ownedBallCount(st) {
 export function nextBallCost(state) {
   const n = ownedBallCount(state)
   const orderMult = (state.relics ?? []).some(r => r === 'warm_order' || r === 'cool_order') ? 1.5 : 1
-  return Math.ceil(250 * Math.pow(1.3, n - 6) * orderMult)
+  return Math.ceil(150 * Math.pow(1.25, n - 6) * orderMult)
 }
 
 // ─── Tap upgrade costs ────────────────────────────────────────────────────
