@@ -52,13 +52,13 @@ export const RoundConfig = {
 
 /** Return the coin goal for a given 1-indexed round number. */
 // Economy v2 (first guess, not yet tuned in the sim): hand-set early quotas,
-// then ×1.8 a round through round 12 (main run), then accelerating (endless).
-const V2_GOALS = [300, 450, 700, 1000, 1500, 2300, 3400]
+// then ×1.4 a round through round 12 (main run), then accelerating (endless).
+const V2_GOALS = [200, 300, 450, 650, 900, 1250, 1700]
 export function getRoundGoal(roundNumber) {
   const idx = roundNumber - 1
   if (idx < V2_GOALS.length) return V2_GOALS[idx]
   let g = V2_GOALS[V2_GOALS.length - 1]
-  for (let r = V2_GOALS.length + 1; r <= roundNumber; r++) g *= r <= 12 ? 1.8 : 1.8 * Math.pow(1.1, r - 12)
+  for (let r = V2_GOALS.length + 1; r <= roundNumber; r++) g *= r <= 12 ? 1.4 : 1.4 * Math.pow(1.1, r - 12)
   return Math.round(g)
 }
 
