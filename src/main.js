@@ -251,9 +251,9 @@ const SPAWN_SETTLE_DURATION = 160   // ms: scale 1.15 → 1.0
  * Kept separate from totalBallsPurchased (which drives buy-order and cost curves).
  */
 function effectiveBallCount(st) {
-  let n = st.totalBallsPurchased
-  if ((st.relics ?? []).includes('crowd')) n += COLOR_ORDER.length
-  for (const c of COLOR_ORDER) n += (st.colorBuckets[c]?.specialBalls?.length ?? 0)
+  // Balls actually owned (so burning shrinks the board back) + special balls.
+  let n = 0
+  for (const c of COLOR_ORDER) n += (st.colorBuckets[c]?.ballsOwned ?? 0) + (st.colorBuckets[c]?.specialBalls?.length ?? 0)
   return n
 }
 

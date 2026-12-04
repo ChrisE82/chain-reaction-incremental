@@ -106,9 +106,19 @@ export function colorUpgradeCost(upgradeType, level, cycle = 0, colorKey = null)
 
 // Economy v2 (first guess): each ball ×1.3, matching the ~×1.3 income a ball adds
 // to a fully chaining board now that the arena keeps growing with ball count.
+// Priced on balls you OWN now (burning a ball drops the price back), not on how
+// many you've ever bought. Order relics (Warm/Cool Order) make balls x1.5.
+export function ownedBallCount(st) {
+  if (!st.colorBuckets) return st.totalBallsPurchased
+  let n = 0
+  for (const c of COLOR_ORDER) n += st.colorBuckets[c]?.ballsOwned ?? 0
+  if ((st.relics ?? []).includes('crowd')) n -= COLOR_ORDER.length   // Crowd's free balls don't raise prices
+  return n
+}
 export function nextBallCost(state) {
-  const n = state.totalBallsPurchased
-  return Math.ceil(250 * Math.pow(1.3, n - 6))
+  const n = ownedBallCount(state)
+  const orderMult = (state.relics ?? []).some(r => r === 'warm_order' || r === 'cool_order') ? 1.5 : 1
+  return Math.ceil(250 * Math.pow(1.3, n - 6) * orderMult)
 }
 
 // ─── Tap upgrade costs ────────────────────────────────────────────────────
@@ -199,14 +209,28 @@ export function getColorBucket(state, color) {
 
 // Returns the color that will be purchased next.
 // Hook for future relic overrides: change this function only.
+// Warm Order / Cool Order relics skip the other group's colors in the buy order.
+const _WARM_SET = new Set(['red', 'orange', 'yellow'])
+function _colorAllowed(state, c) {
+  const r = state.relics ?? []
+  if (r.includes('warm_order') && !_WARM_SET.has(c)) return false
+  if (r.includes('cool_order') && _WARM_SET.has(c)) return false
+  return true
+}
+/** Index into the endless buy order of the next ball (skipping disallowed colors). */
+export function nextPurchaseIndex(state) {
+  let i = state.totalBallsPurchased
+  for (let k = 0; k < COLOR_ORDER.length; k++, i++) if (_colorAllowed(state, COLOR_ORDER[i % COLOR_ORDER.length])) return i
+  return state.totalBallsPurchased
+}
 export function getNextPurchaseColor(state) {
-  return COLOR_ORDER[state.totalBallsPurchased % COLOR_ORDER.length]
+  return COLOR_ORDER[nextPurchaseIndex(state) % COLOR_ORDER.length]
 }
 
 // Returns progress through the current 7-color cycle.
 // ownedInCycle: Set of colors already bought this cycle (positions < position).
 export function getColorOrderProgress(state) {
-  const total         = state.totalBallsPurchased
+  const total         = nextPurchaseIndex(state)
   const cycle         = Math.floor(total / COLOR_ORDER.length)
   const position      = total % COLOR_ORDER.length
   const nextColor     = COLOR_ORDER[position]
@@ -548,9 +572,10 @@ export function tryPurchaseNextBall() {
   const cost = nextBallCost(state)
   if (state.coins < cost) return null
   state.coins -= cost
-  const colorKey = getNextPurchaseColor(state)
+  const idx = nextPurchaseIndex(state)
+  const colorKey = COLOR_ORDER[idx % COLOR_ORDER.length]
   state.colorBuckets[colorKey].ballsOwned++
-  state.totalBallsPurchased++
+  state.totalBallsPurchased = idx + 1
   state.stats.current.ballsPurchased++
   state.stats.allTime.ballsPurchased++
   const cs = state.stats.byColor[colorKey]
@@ -692,9 +717,10 @@ export function devFreeUpgradeClick(stat) {
 }
 
 export function devFreeUnlockNextBall() {
-  const colorKey = getNextPurchaseColor(state)
+  const idx = nextPurchaseIndex(state)
+  const colorKey = COLOR_ORDER[idx % COLOR_ORDER.length]
   state.colorBuckets[colorKey].ballsOwned++
-  state.totalBallsPurchased++
+  state.totalBallsPurchased = idx + 1
   saveState(state, true)
   return colorKey
 }

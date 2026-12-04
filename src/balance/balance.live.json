@@ -111,6 +111,8 @@
       { "id": "monochrome",     "name": "Monochrome",     "cost": 500, "stackable": false, "desc": "Top color Size/Hold/Speed +30% · All others −30%" },
       { "id": "chain_catalyst", "name": "Chain Catalyst", "cost": 500, "stackable": false, "desc": "Chains of 10+ pay ×2.5 bonus · Shorter chains pay no bonus" },
       { "id": "crowd",          "name": "Crowd",          "cost": 450, "stackable": false, "desc": "+1 ball of every color · Size −10%" },
+      { "id": "warm_order",     "name": "Warm Order",     "cost": 700, "stackable": false, "desc": "Ball buys skip cool colors · Balls cost ×1.5" },
+      { "id": "cool_order",     "name": "Cool Order",     "cost": 700, "stackable": false, "desc": "Ball buys skip warm colors · Balls cost ×1.5" },
       { "id": "cramped",        "name": "Cramped",        "cost": 450, "stackable": false, "desc": "Board 20% smaller · Hold −40%" }
     ]
   }
