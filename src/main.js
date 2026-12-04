@@ -33,6 +33,12 @@ import { getBallSprite, setSpriteRes } from './gfxCache.js'
 import { initGamepad, updateGamepad, getAimCursor, setOverlayZone } from './gamepad.js'
 import * as PlayFab from './playfab.js'
 import { fmt, fmtMult, fmtBonus } from './ui/fmt.js'
+import '@fontsource/chakra-petch/500.css'
+import '@fontsource/chakra-petch/600.css'
+import '@fontsource/chakra-petch/700.css'
+import '@fontsource/orbitron/800.css'
+import { renderUpgradeGrid, renderTapGrid, refreshAffordability, renderRelicStrip, hideTip,
+         relicParts, relicGlyph, rarityOf, colorName, STAT_LABEL } from './ui/shopGrid.js'
 import { getAudio, playTrigger, playIntroBuildup, playRumble, playBirthPop } from './engine/audio.js'
 import { rs } from './engine/renderState.js'
 import {
@@ -59,7 +65,10 @@ const hudEl           = topBarEl                                   // compat ali
 const hudCoins        = document.getElementById('hud-coins')
 const hudChain        = document.getElementById('hud-chain')
 const hudCoinsBtn     = document.getElementById('hud-coins-btn')
-const hudExpandArrow  = document.getElementById('hud-expand-arrow')
+const hudMeter        = document.getElementById('hud-meter')
+const hudTapsEl       = document.getElementById('hud-taps')
+const dockCoinsEl     = document.getElementById('dock-coins')
+const shopScrim       = document.getElementById('shop-scrim')
 const statsMini       = document.getElementById('stats-mini')
 const smtPopped       = document.getElementById('smt-popped')
 const smtChain        = document.getElementById('smt-chain')
@@ -99,7 +108,6 @@ const devFeelResetBtn    = document.getElementById('dev-feel-reset')
 const devIgnoreDeviceBtn = document.getElementById('dev-ignore-device')
 
 // ── Round HUD ──
-const hudClicksEl    = document.getElementById('hud-clicks')
 const hudRefreshesEl = document.getElementById('hud-refreshes')
 const hudGoalMaxEl   = document.getElementById('hud-goal-max')
 const hudRoundNumEl  = document.getElementById('hud-round-num')
@@ -120,6 +128,9 @@ const bstoreTitle       = document.getElementById('bstore-title')
 const bstoreContinue    = document.getElementById('bstore-continue')
 const bstoreGrid        = document.getElementById('bstore-grid')
 const bstoreCoinVal     = document.getElementById('bstore-coin-val')
+const bstoreBuild       = document.getElementById('bstore-build')
+const bstoreRoundEl     = document.getElementById('bstore-round')
+const bstoreNextGoalEl  = document.getElementById('bstore-next-goal')
 
 // ── Round state (in-memory complements persisted round state) ──
 let _pendingRoundEnd    = false   // set when clicks hit 0; defers endRound() until chain resolves
@@ -167,11 +178,6 @@ const qbBallBtn     = document.getElementById('qb-ball')
 const qbBallIconEl  = document.getElementById('qb-ball-icon')
 const qbBallLabelEl = document.getElementById('qb-ball-label')
 const qbBallCostEl  = document.getElementById('qb-ball-cost')
-const qbBuyBtn        = document.getElementById('qb-buy')
-const qbBuyBallIconEl = document.getElementById('qb-buy-ball-icon')
-const qbBuyIconEl     = document.getElementById('qb-buy-icon')
-const qbBuyLabelEl    = document.getElementById('qb-buy-label')
-const qbBuyCostEl     = document.getElementById('qb-buy-cost')
 // qb-store button removed — panel toggle replaces it
 
 // ─── Virtual resolution ───────────────────────────────────────────────────
@@ -186,6 +192,16 @@ const _isMobile = window.matchMedia('(pointer: coarse)').matches
 let _dpr = 1
 
 let W, H, gameScale, gameOffsetX, gameOffsetY
+let boardRotated = false, boardScreenW = 0, boardScreenH = 0
+const ALLOW_PORTRAIT_BOARD = true
+const _dockMQ = window.matchMedia('(min-width: 1000px) and (min-aspect-ratio: 5/4)')
+function isDocked() { return _dockMQ.matches }
+// Virtual units (0..VIRTUAL_W × 0..VIRTUAL_H) → screen pixels.
+function virtToScreen(vx, vy) {
+  return boardRotated
+    ? [gameOffsetX + (VIRTUAL_H - vy) * gameScale, gameOffsetY + vx * gameScale]
+    : [gameOffsetX + vx * gameScale, gameOffsetY + vy * gameScale]
+}
 // Effective play-area height in virtual units. Shrunk from VIRTUAL_H so that
 // balls bounce above the quick-buy bar instead of sliding behind it.
 let gamePlayH = VIRTUAL_H
@@ -203,25 +219,37 @@ function calcUnits() {
   canvas.style.width  = W + 'px'
   canvas.style.height = H + 'px'
 
-  // Available area: full screen between the top HUD bar and bottom action bar.
+  // Available area: between the HUD, the docked upgrades panel (wide screens)
+  // or the phone action bar (narrow screens).
   const topH   = topBarEl.getBoundingClientRect().height
-  const botH   = qbBar ? qbBar.getBoundingClientRect().height : 0
-  const availW = W
-  const availH = H - topH - botH
+  const docked = isDocked()
+  const botH   = !docked && qbBar ? qbBar.getBoundingClientRect().height : 0
+  const rightW = docked ? shopPanel.getBoundingClientRect().width : 0
+  document.documentElement.style.setProperty('--hud-top', topH + 'px')
+  const pad    = Math.round(Math.min(W, H) * 0.012)
+  const availW = Math.max(50, W - rightW - pad * 2)
+  const availH = Math.max(50, H - topH - botH - pad * 2)
 
-  // Scale the 16:9 arena to fit the available area, maintaining aspect ratio.
-  // On a 16:9 screen this fills it almost completely.
-  gameScale   = Math.min(availW / VIRTUAL_W, availH / VIRTUAL_H)
-  // Centre horizontally; centre vertically in the band between the two bars.
-  gameOffsetX = (W - VIRTUAL_W * gameScale) / 2
-  gameOffsetY = topH + (availH - VIRTUAL_H * gameScale) / 2
-  gamePlayH   = VIRTUAL_H
+  // Fit the 16:9 arena. On tall screens, turn it 90° when that makes it clearly bigger
+  // (same world and physics, just drawn rotated).
+  const sLand = Math.min(availW / VIRTUAL_W, availH / VIRTUAL_H)
+  const sPort = Math.min(availW / VIRTUAL_H, availH / VIRTUAL_W)
+  boardRotated = ALLOW_PORTRAIT_BOARD && sPort > sLand * 1.15
+  gameScale    = boardRotated ? sPort : sLand
+  boardScreenW = (boardRotated ? VIRTUAL_H : VIRTUAL_W) * gameScale
+  boardScreenH = (boardRotated ? VIRTUAL_W : VIRTUAL_H) * gameScale
+  gameOffsetX  = pad + (availW - boardScreenW) / 2
+  gameOffsetY  = topH + pad + (availH - boardScreenH) / 2
+  gamePlayH    = VIRTUAL_H
 
   // Sync shared render state.
   rs.gameScale   = gameScale
   rs.gameOffsetX = gameOffsetX
   rs.gameOffsetY = gameOffsetY
   rs.gamePlayH   = gamePlayH
+  rs.boardCX     = gameOffsetX + boardScreenW / 2
+  rs.boardCY     = gameOffsetY + boardScreenH / 2
+  rs.virtToScreen = virtToScreen
   rs.W           = W
   rs.H           = H
   rs.dpr         = _dpr
@@ -959,10 +987,16 @@ function loop(ts) {
   ctx.fillStyle = '#07000d'
   ctx.fillRect(0, 0, W, H)
   ctx.fillStyle = '#0e0018'
-  ctx.fillRect(gameOffsetX, gameOffsetY, VIRTUAL_W * gameScale, VIRTUAL_H * gameScale)
+  ctx.fillRect(gameOffsetX, gameOffsetY, boardScreenW, boardScreenH)
 
   ctx.save()
-  ctx.translate(gameOffsetX, gameOffsetY)
+  if (boardRotated) {
+    // Portrait screens: draw the same landscape world turned 90° clockwise.
+    ctx.translate(gameOffsetX + boardScreenW, gameOffsetY)
+    ctx.rotate(Math.PI / 2)
+  } else {
+    ctx.translate(gameOffsetX, gameOffsetY)
+  }
   ctx.scale(gameScale, gameScale)
   ctx.beginPath(); ctx.rect(0, 0, VIRTUAL_W, VIRTUAL_H); ctx.clip()
 
@@ -1022,15 +1056,15 @@ function loop(ts) {
   ctx.beginPath()
   ctx.rect(gameOffsetX  - _borderBlur,
            gameOffsetY  - _borderBlur,
-           VIRTUAL_W * gameScale + _borderBlur * 2,
-           VIRTUAL_H * gameScale + _borderBlur * 2)
+           boardScreenW + _borderBlur * 2,
+           boardScreenH + _borderBlur * 2)
   ctx.clip()
   ctx.shadowColor = 'rgba(200,0,255,0.80)'
   ctx.shadowBlur  = _borderBlur
   ctx.strokeStyle = 'rgba(200,0,255,0.55)'
   ctx.lineWidth   = 1
   ctx.strokeRect(gameOffsetX + 0.5, gameOffsetY + 0.5,
-                 VIRTUAL_W * gameScale - 1, VIRTUAL_H * gameScale - 1)
+                 boardScreenW - 1, boardScreenH - 1)
   ctx.shadowBlur = 0
   ctx.restore()
   drawFirstBallCue()
@@ -1848,7 +1882,7 @@ function cancelFirstBallCue() {
   if (fbCueState === 'idle' || fbCueState === 'done') return
   fbCueState     = 'done'
   fbCueParticles = []
-  qbBallBtn.classList.remove('qb-btn-cue-pulse')
+  ballBuyTarget().classList.remove('qb-btn-cue-pulse')
   setFirstBallCueShown()
 }
 
@@ -1859,7 +1893,7 @@ function resetFirstBallCue() {
   fbCuePhase     = 0
   fbCuePhaseT    = 0
   fbCueParticles = []
-  qbBallBtn.classList.remove('qb-btn-cue-pulse')
+  ballBuyTarget().classList.remove('qb-btn-cue-pulse')
 }
 
 function updateFirstBallCue(dt) {
@@ -1887,7 +1921,7 @@ function updateFirstBallCue(dt) {
     if (p.life <= 0) { fbCueParticles.splice(i, 1); continue }
     if (p.type === 'coin') {
       // Magnetic pull toward the +BALL button center
-      const rect = qbBallBtn.getBoundingClientRect()
+      const rect = ballBuyTarget().getBoundingClientRect()
       const tx   = rect.left + rect.width  * 0.5
       const ty   = rect.top  + rect.height * 0.5
       const dx   = tx - p.x, dy = ty - p.y
@@ -1906,9 +1940,9 @@ function updateFirstBallCue(dt) {
   if (fbCuePhase === 0 && fbCuePhaseT >= FB_PULSE_MS) {
     fbCuePhase  = 1
     fbCuePhaseT = 0
-    const cx   = gameOffsetX + VIRTUAL_W * 0.5 * gameScale
-    const cy   = gameOffsetY + gamePlayH  * 0.5 * gameScale
-    const rect = qbBallBtn.getBoundingClientRect()
+    const cx   = gameOffsetX + boardScreenW * 0.5
+    const cy   = gameOffsetY + boardScreenH * 0.5
+    const rect = ballBuyTarget().getBoundingClientRect()
     const tx   = rect.left + rect.width  * 0.5
     const ty   = rect.top  + rect.height * 0.5
     const bdx  = tx - cx, bdy = ty - cy
@@ -1928,7 +1962,7 @@ function updateFirstBallCue(dt) {
         type:  'coin',
       })
     }
-    qbBallBtn.classList.add('qb-btn-cue-pulse')
+    ballBuyTarget().classList.add('qb-btn-cue-pulse')
   }
 
   // Phase 1 → 2
@@ -1968,8 +2002,7 @@ function drawFirstBallCue() {
   // ── Phase 0: expanding gold ring at last pop position ─────────────────
   if (fbCuePhase === 0) {
     const t  = Math.min(fbCuePhaseT / FB_PULSE_MS, 1)
-    const sx = (fbLastPopVX / currentArenaScale) * gameScale + gameOffsetX
-    const sy = (fbLastPopVY / currentArenaScale) * gameScale + gameOffsetY
+    const [sx, sy] = virtToScreen(fbLastPopVX / currentArenaScale, fbLastPopVY / currentArenaScale)
     for (let ring = 0; ring < 2; ring++) {
       const rt    = ring === 0 ? t : Math.max(0, t - 0.18)
       const ringR = rt * 52
@@ -2014,12 +2047,12 @@ function drawFirstBallCue() {
     const alpha = tIn * (1 - tOut * 0.8)
     if (alpha <= 0.01) return
 
-    const rect = qbBallBtn.getBoundingClientRect()
+    const rect = ballBuyTarget().getBoundingClientRect()
     const tx   = rect.left + rect.width  * 0.5
     const ty   = rect.top  + rect.height * 0.5
     // Callout appears in the lower-middle of the playfield
-    const cx   = gameOffsetX + VIRTUAL_W * 0.5  * gameScale
-    const cy   = gameOffsetY + gamePlayH  * 0.58 * gameScale
+    const cx   = gameOffsetX + boardScreenW * 0.5
+    const cy   = gameOffsetY + boardScreenH * 0.58
     const pw   = 90, ph = 38, pr = 10
 
     // ── Callout pill ───────────────────────────────────────────────────
@@ -2963,10 +2996,11 @@ function buildShop() {
 // ─── Input ────────────────────────────────────────────────────────────────
 function screenToWorld(sx, sy) {
   // screen → virtual → world (virtual = world / arenaScale, so world = virtual * arenaScale)
-  return [
-    (sx - gameOffsetX) / gameScale * currentArenaScale,
-    (sy - gameOffsetY) / gameScale * currentArenaScale,
-  ]
+  const ux = (sx - gameOffsetX) / gameScale, uy = (sy - gameOffsetY) / gameScale
+  // Portrait board: virtual x runs down the screen, virtual y runs right-to-left.
+  const vx = boardRotated ? uy : ux
+  const vy = boardRotated ? VIRTUAL_H - ux : uy
+  return [vx * currentArenaScale, vy * currentArenaScale]
 }
 
 canvas.addEventListener('contextmenu', e => e.preventDefault())

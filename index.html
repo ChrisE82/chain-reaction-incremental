@@ -3,184 +3,120 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Chain Reaction: Idle</title>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/src/style.css">
+  <title>Poppenheimer</title>
+    <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
 
 <!-- ── Canvas (fullscreen backdrop, z-index 0) ─────────────────── -->
 <canvas id="c"></canvas>
 
-<!-- ── HUD bar — PC horizontal info strip ────────────────────── -->
-<div id="top-bar">
-
-  <!-- Round badge -->
-  <div class="hud-seg hud-round-seg">
-    <span class="hud-lbl">RND</span>
-    <span class="hud-num" id="hud-round-num">1</span>
+<!-- HUD -->
+<header id="top-bar">
+  <div class="hud-group hud-dim">
+    <div class="hud-stat"><span class="lbl">Round</span><span class="num" id="hud-round-num">1</span></div>
+    <div class="hud-stat"><span class="lbl">Taps</span><div class="pips" id="hud-taps"></div></div>
+    <button class="btn btn--ghost" id="btn-refresh" data-nav="true" aria-label="Refresh board">&#8635;<span class="w">Refresh</span><span class="n" id="hud-refreshes">3</span></button>
   </div>
 
-  <span class="hud-rule"></span>
-
-  <!-- Clicks counter -->
-  <div class="hud-seg">
-    <span class="hud-lbl">CLICKS</span>
-    <span class="hud-num" id="hud-clicks">6</span>
-  </div>
-
-  <!-- Refresh button -->
-  <button class="hud-seg hud-seg-btn" id="btn-refresh" data-nav="true">
-    <span class="hud-lbl">REFRESH &#8635;</span>
-    <span class="hud-num" id="hud-refreshes">3</span>
-  </button>
-
-  <span class="hud-fill"></span>
-
-  <!-- Score / goal — hero element -->
-  <button class="hud-score-btn" id="hud-coins-btn" aria-label="Stats" data-nav="true">
-    <span class="hud-coin-glyph">&#9670;</span>
-    <span class="hud-coins-val" id="hud-coins">0</span>
-    <span class="hud-slash">/</span>
-    <span class="hud-goal-val" id="hud-goal-max">75</span>
-    <span class="hud-expand-arrow" id="hud-expand-arrow">&#9662;</span>
-  </button>
-
-  <span class="hud-fill"></span>
-
-  <!-- Chain multiplier -->
-  <div class="hud-seg hud-chain-seg">
-    <span class="hud-chain-val" id="hud-chain">&#215;1.00</span>
-    <span class="hud-lbl">CHAIN</span>
-  </div>
-
-  <span class="hud-rule"></span>
-
-  <!-- Game speed: cycles 1x / 2x / 5x / 10x -->
-  <button id="btn-game-speed" class="hud-speed-btn" aria-label="Game speed" data-nav="true">1×</button>
-
-  <span class="hud-rule"></span>
-
-  <!-- End-round CTA — invisible until goal met -->
-  <button id="btn-end-round" class="hud-end-btn hud-end-round-btn"
-          aria-label="End round early" data-nav="true"></button>
-
-</div>
-
-<!-- ── Stats mini panel ─────────────────────────────────────────── -->
-<div id="stats-mini" class="hidden">
-  <div class="stats-mini-grid">
-    <div class="smt">
-      <span class="smt-val" id="smt-popped">–</span>
-      <span class="smt-lbl">Popped</span>
-    </div>
-    <div class="smt">
-      <span class="smt-val" id="smt-chain">–</span>
-      <span class="smt-lbl">Best Chain</span>
-    </div>
-    <div class="smt">
-      <span class="smt-val" id="smt-payout">–</span>
-      <span class="smt-lbl">Best Payout</span>
-    </div>
-    <div class="smt">
-      <span class="smt-val" id="smt-earned">–</span>
-      <span class="smt-lbl">Run Earned</span>
-    </div>
-  </div>
-  <button id="stats-full-btn" class="stats-full-btn">Full Stats ›</button>
-</div>
-
-<!-- ── Full stats screen ────────────────────────────────────────── -->
-<div id="stats-screen" class="hidden">
-  <div class="stats-screen-header">
-    <span class="stats-screen-title">◆ Stats</span>
-    <button id="stats-screen-close" aria-label="Close">&#215;</button>
-  </div>
-  <div class="stats-tab-bar">
-    <button class="stats-tab active" data-tab="run">Run</button>
-    <button class="stats-tab" data-tab="alltime">All-Time</button>
-    <button class="stats-tab" data-tab="bycolor">By Color</button>
-  </div>
-  <div id="stats-tab-body"></div>
-</div>
-
-<!-- ── Upgrades slide-over panel ────────────────────────────────── -->
-<div id="shop-panel">
-  <button id="shop-close" class="sp-header" aria-label="Close panel">
-    <span class="sp-title">&#11042; UPGRADES</span>
-    <span class="sp-close">&#215;</span>
-  </button>
-  <div id="shop-body"><!-- built by JS --></div>
-</div>
-
-<!-- ── Action bar — PC bottom strip ─────────────────────────────── -->
-<div id="quick-buy-bar">
-
-  <!-- Buy next ball -->
-  <button id="qb-ball" class="qb-btn" data-nav="true">
-    <span class="qb-icon" id="qb-ball-icon">&#9670;</span>
-    <span class="qb-rule"></span>
-    <span class="qb-verb">BUY BALL</span>
-    <span class="qb-name" id="qb-ball-label">–</span>
-    <span class="qb-cost" id="qb-ball-cost">&#9670; –</span>
-  </button>
-
-  <!-- Buy suggested upgrade -->
-  <button id="qb-buy" class="qb-btn" data-nav="true">
-    <span class="qb-icon-pair">
-      <span class="qb-icon" id="qb-buy-ball-icon">&#9670;</span>
-      <span class="qb-icon" id="qb-buy-icon">&#9889;</span>
+  <button class="quota" id="hud-coins-btn" aria-label="Coins and quota. Open stats" data-nav="true">
+    <span class="quota-row">
+      <span class="num cur" id="hud-coins">0</span>
+      <span class="quota-of">of <span class="num" id="hud-goal-max">0</span> quota</span>
     </span>
-    <span class="qb-rule"></span>
-    <span class="qb-verb">UPGRADE</span>
-    <span class="qb-name" id="qb-buy-label">–</span>
-    <span class="qb-cost" id="qb-buy-cost">&#9670; –</span>
+    <span class="meter"><i id="hud-meter"></i></span>
   </button>
 
-  <!-- Open upgrades panel -->
-  <button id="tb-upgrades-btn" class="qb-shop-btn" data-nav="true">
-    &#11042;&#8194;UPGRADES&#8194;<span id="tb-upgrades-arrow">&#9650;</span>
-  </button>
-
-</div>
-
-<!-- ── Round-end overlay ────────────────────────────────────────── -->
-<div id="round-end-overlay" class="hidden">
-  <div class="reo-card">
-    <div class="reo-title" id="reo-title">Round Complete</div>
-    <div class="reo-body" id="reo-body"></div>
-    <div class="reo-actions" id="reo-actions"></div>
-  </div>
-</div>
-
-<!-- ── Boss reward overlay ───────────────────────────────────────── -->
-<div id="boss-reward-overlay" class="hidden">
-  <div class="reo-card">
-    <div class="reo-title">&#9733; Act Complete!</div>
-    <div class="reo-body" id="boss-reward-body"></div>
-    <div class="reo-actions">
-      <button class="reo-btn reo-btn-primary" id="boss-reward-continue">Enter Store &#8250;</button>
+  <div class="hud-group hud-group--end hud-dim">
+    <div class="hud-stat hud-chain"><span class="lbl">Chain</span><span class="num" id="hud-chain">&#215;1</span></div>
+    <div class="seg" id="speed-seg" role="group" aria-label="Game speed">
+      <button data-speed="1" data-nav="true">1&#215;</button><button data-speed="2" data-nav="true">2&#215;</button><button data-speed="5" data-nav="true">5&#215;</button><button data-speed="10" data-nav="true">10&#215;</button>
     </div>
+    <button id="btn-game-speed" class="btn" aria-label="Game speed" data-nav="true">1&#215;</button>
+    <button id="btn-end-round" class="btn" aria-label="End round" data-nav="true"><span class="w">End round</span>&#8250;</button>
+  </div>
+</header>
+
+<!-- Stats popover (click the quota) -->
+<div id="stats-mini" class="hidden">
+  <div class="mini-grid">
+    <div><span class="lbl">Popped</span><span class="num" id="smt-popped">&#8211;</span></div>
+    <div><span class="lbl">Best chain</span><span class="num" id="smt-chain">&#8211;</span></div>
+    <div><span class="lbl">Best payout</span><span class="num" id="smt-payout">&#8211;</span></div>
+    <div><span class="lbl">Run earned</span><span class="num" id="smt-earned">&#8211;</span></div>
+  </div>
+  <button id="stats-full-btn" class="btn">Full stats &#8250;</button>
+</div>
+
+<!-- Full stats -->
+<div id="stats-screen" class="hidden">
+  <div class="stats-box">
+    <header><h2>Stats</h2><button id="stats-screen-close" class="btn btn--icon btn--ghost" aria-label="Close">&#215;</button></header>
+    <div class="tabs">
+      <button class="stats-tab active" data-tab="run">Run</button>
+      <button class="stats-tab" data-tab="alltime">All time</button>
+      <button class="stats-tab" data-tab="bycolor">By color</button>
+    </div>
+    <div id="stats-tab-body"></div>
   </div>
 </div>
 
-<!-- ── Between-round store ───────────────────────────────────────── -->
+<!-- Upgrades: docked at right on wide screens, a bottom sheet on narrow ones -->
+<div id="shop-scrim" class="hidden"></div>
+<aside id="shop-panel" aria-label="Upgrades">
+  <div class="dock-head">
+    <h2>Upgrades</h2>
+    <span class="num cur" id="dock-coins">0</span>
+    <button id="shop-close" class="btn btn--icon btn--ghost" aria-label="Close upgrades">&#215;</button>
+  </div>
+  <div id="shop-body"></div>
+</aside>
+
+<!-- Phone action bar -->
+<nav id="quick-buy-bar">
+  <button id="qb-ball" class="btn btn--pri" data-nav="true"><span class="orb" id="qb-ball-icon"></span>Buy <span id="qb-ball-label">&#8211;</span> <span class="cur" id="qb-ball-cost">&#8211;</span></button>
+  <button id="tb-upgrades-btn" class="btn" data-nav="true">Upgrades <span id="tb-upgrades-arrow">&#9650;</span></button>
+</nav>
+
+<!-- Round end -->
+<div id="round-end-overlay" class="overlay hidden">
+  <div class="modal reo-card">
+    <h2 id="reo-title">Round complete</h2>
+    <div id="reo-body"></div>
+    <div class="actions" id="reo-actions"></div>
+  </div>
+</div>
+
+<!-- Boss reward -->
+<div id="boss-reward-overlay" class="overlay hidden">
+  <div class="modal reo-card reo-win">
+    <h2>Act complete</h2>
+    <div id="boss-reward-body"></div>
+    <div class="actions"><button class="btn btn--pri btn--lg" id="boss-reward-continue">Open the shop &#8250;</button></div>
+  </div>
+</div>
+
+<!-- Between-round store -->
 <div id="between-store" class="hidden">
-  <!-- Header bar — same visual language as HUD -->
-  <div class="bs-head">
-    <div class="bs-head-title">
-      <span class="bs-title-icon">&#11042;</span>
-      <span id="bstore-title">RUN STORE</span>
+  <header class="store-head">
+    <div class="hud-group">
+      <div class="hud-stat"><span class="lbl" id="bstore-round">Round 1</span><span id="bstore-title" style="font-size:var(--t-l);font-weight:700;color:var(--ok)">Quota met</span></div>
     </div>
-    <div class="bs-head-coins">
-      <span class="bs-coins-lbl">AVAILABLE TO SPEND</span>
-      <span class="bs-coins-val">&#9670; <span id="bstore-coin-val">0</span></span>
+    <div class="quota" style="cursor:default">
+      <span class="quota-row"><span class="quota-of">To spend</span><span class="num cur" id="bstore-coin-val">0</span></span>
     </div>
-    <button id="bstore-continue" class="bs-continue">CONTINUE &#8250;</button>
+    <div class="hud-group hud-group--end">
+      <div class="hud-stat"><span class="lbl">Next quota</span><span class="num cur" id="bstore-next-goal">0</span></div>
+      <button id="bstore-continue" class="btn btn--pri btn--lg" data-nav="true">Next round &#8250;</button>
+    </div>
+  </header>
+  <div class="store-main">
+    <section class="store-offers" id="bstore-grid"></section>
+    <aside class="store-build" id="bstore-build"></aside>
   </div>
-  <!-- Item list (built by JS) -->
-  <div id="bstore-grid" class="bs-list"></div>
 </div>
+
+<div id="tip" class="tip hidden"></div>
 
 <!-- ── Dev panel ────────────────────────────────────────────────── -->
 <div id="dev-panel" class="hidden">
