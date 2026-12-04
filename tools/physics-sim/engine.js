@@ -38,7 +38,7 @@ export const VIRTUAL_H = 150
 // CHAIN.depth is a number (all colors) or (sim, colorKey) => number.
 export const CHAIN = { depth: Infinity, mode: 'carrier' } // mode 'root': depth from the color of the wave-1 ball the wave came from
 const depthOf = (sim, c) => typeof CHAIN.depth === 'function' ? CHAIN.depth(sim, c) : CHAIN.depth
-export const ECON = { ballCost: null, upgradeCost: null, tapCost: null, goal: null, storeCost: null }
+export const ECON = { stats: null, ballCost: null, upgradeCost: null, tapCost: null, goal: null, storeCost: null }
 const BALL_RADIUS           = 2.4
 const BALL_COLLISION_RADIUS = BALL_RADIUS * 1.15
 const REFILL_START_DELAY    = 150
@@ -171,7 +171,9 @@ function earn(sim, n) { sim.st.coins += n }
 // makeBall()/syncColorBalls()/refillAllOwnedBalls() stat derivation
 function ballStats(sim, colorKey, ballType) {
   const fx = relicFx(sim)
-  const stats = statsFromBucket(resolvedBucket(sim.st, colorKey, fx))
+  const bkt = resolvedBucket(sim.st, colorKey, fx)
+  const stats = statsFromBucket(bkt)
+  if (ECON.stats) ECON.stats(stats, bkt)
   stats.speed     *= fx.speedMult
   stats.maxRadius *= fx.radiusMult * sim.opts.radiusMult
   stats.holdMs     = Math.round(stats.holdMs * fx.durationMult)
