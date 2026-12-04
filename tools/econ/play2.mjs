@@ -21,7 +21,7 @@ Object.assign(ECON, {
   ballCost: st => { let n = 0; for (const c of COLOR_ORDER) n += st.colorBuckets[c].ballsOwned; return Math.ceil(BALL0 * BALLG ** (n - 6)) },
   upgradeCost: (st, color, type) => {
     if (type === 'value') return Math.ceil(60 * 1.55 ** (st.colorBuckets[color].valueLevel ?? 0))
-    const base = { speed: 56, diameter: 35, duration: 28 }[type]
+    const base = G.statBase ?? 40
     let g = 0; for (const c of COLOR_ORDER) g += statLv(st.colorBuckets[c])
     return Math.ceil(base * 1.12 ** statLv(st.colorBuckets[color]) * 1.04 ** g)
   },
@@ -33,6 +33,7 @@ const med = xs => { const v = xs.filter(x => x != null).sort((a, b) => a - b); r
 for (const b of BOTS) {
   const rs = []
   for (let i = 0; i < RUNS; i++) rs.push(playRun(b, 1000 + i * 7919, { maxRounds: MAXR, knobs: { vw: 212, vh: 119, constDensity: true } }))
+  if (process.env.DEBUG) { const r = rs[0]; console.log('LOG', r.log.slice(0, 60).map(l => l.label + '@' + (l.cost ?? '')).join(' ')); console.log('FINAL', JSON.stringify(Object.fromEntries(Object.entries(r.final.colorBuckets).map(([c, x]) => [c, [x.ballsOwned, x.speedLevel, x.diameterLevel, x.durationLevel, x.valueLevel]]))), 'coins', r.final.coins) }
   console.log(`\n## ${b} ${JSON.stringify(G)} cleared: median ${med(rs.map(r => r.cleared))} [${rs.map(r => r.cleared).sort((a, b) => a - b).join(' ')}]`)
   console.log('rnd  goal   earned  e/goal balls best surv')
   for (let i = 0; i < MAXR; i++) {

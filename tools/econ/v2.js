@@ -89,3 +89,37 @@ export function makeBuilder({ ballW = 1, reachW = 1, valueW = 0.5, tapW = 0.4, r
 MIDS.builder = makeBuilder()
 MIDS['builder-value'] = makeBuilder({ valueW: 1.5, reachW: 0.7, ballW: 0.7 })
 MIDS['builder-safe'] = makeBuilder({ reserve: 1.6 })
+
+// A "sensible player" shop: commits to a focus group of colors, rotates Size/Hold/Speed
+// within them (equal-ish spend), adds Value once a color has some reach, and buys a ball
+// whenever it costs no more than ballW x the cheapest focus upgrade. Spends only coins
+// above reserve x goal.
+const WARM = ['red', 'orange', 'yellow'], COOL = ['violet', 'blue', 'green']
+export function makeSensible({ focus = WARM, ballW = 2.5, valueAt = 6, reserve = 1.0 } = {}) {
+  return function midSensible(sim) {
+    for (let g = 0; g < 400; g++) {
+      const cash = sim.st.coins - reserve * sim.st.round.goal
+      const opts = []
+      for (const c of focus) {
+        const b = sim.st.colorBuckets[c]
+        if (!b.ballsOwned) continue
+        const lv = (b.speedLevel ?? 0) + (b.diameterLevel ?? 0) + (b.durationLevel ?? 0)
+        // rotate: prefer the stat with the fewest levels in this color
+        const stats = ['diameter', 'duration', 'speed'].sort((x, y) => (b[x + 'Level'] ?? 0) - (b[y + 'Level'] ?? 0))
+        opts.push({ c: upgradeCost(sim, c, stats[0]), buy: () => buyUpgrade(sim, c, stats[0]) })
+        if (lv >= valueAt) opts.push({ c: upgradeCost(sim, c, 'value') * 1.5, real: upgradeCost(sim, c, 'value'), buy: () => buyUpgrade(sim, c, 'value') })
+      }
+      opts.sort((a, b) => a.c - b.c)
+      const cheapest = opts[0]
+      const bc = ballCost(sim)
+      let o = cheapest
+      if (!o || bc <= ballW * o.c) o = { c: bc, buy: () => buyBall(sim) }
+      const price = o.real ?? o.c
+      if (price > cash) return
+      o.buy()
+    }
+  }
+}
+MIDS.sensible = makeSensible()
+MIDS['sensible-cool'] = makeSensible({ focus: COOL })
+MIDS['sensible-all'] = makeSensible({ focus: [...WARM, ...COOL] })
