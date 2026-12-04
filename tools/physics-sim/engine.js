@@ -42,6 +42,12 @@ const TAP_GROW_MS           = 180
 const TAP_SHRINK_MS         = 140
 const MAX_TAP_CLICKS        = 1
 
+// opts.constDensity: experiment — past 12 balls the arena keeps growing so
+// ball density stays constant (scale = sqrt(n / 12)) instead of capping at 1.2.
+function arenaScaleFor(sim, n) {
+  return sim.opts.constDensity && n > 12 ? Math.sqrt(n / 12) : getArenaScale(n)
+}
+
 export function getArenaScale(n) {
   if (n <= 3)  return 0.55
   if (n <= 6)  return 0.70
@@ -113,6 +119,7 @@ export function createRun(opts = {}) {
       fps: opts.fps ?? 60,
       vw: opts.vw ?? VIRTUAL_W, vh: opts.vh ?? VIRTUAL_H,
       radiusMult: opts.radiusMult ?? 1, extraBalls: opts.extraBalls ?? 0,
+      constDensity: opts.constDensity ?? false,
     },
     st: newRunState(opts.seed ?? 1),
     rng: 0,
@@ -135,7 +142,7 @@ export function createRun(opts = {}) {
     frames: 0,
   }
   for (const c of COLOR_ORDER) sim.st.colorBuckets[c].ballsOwned += sim.opts.extraBalls
-  sim.arenaScale = getArenaScale(effectiveBallCount(sim.st))
+  sim.arenaScale = arenaScaleFor(sim, effectiveBallCount(sim.st))
   sim.arenaW = sim.opts.vw * sim.arenaScale
   sim.arenaH = sim.opts.vh * sim.arenaScale
   startRound(sim)
@@ -530,7 +537,7 @@ export function step(sim) {
   sim.frames = (sim.frames ?? 0) + 1
   sim.rs.ms += dt
 
-  const target = getArenaScale(effectiveBallCount(sim.st))
+  const target = arenaScaleFor(sim, effectiveBallCount(sim.st))
   sim.arenaScale += (target - sim.arenaScale) * Math.min(1, dt * 0.004)
   sim.arenaW = sim.opts.vw * sim.arenaScale
   sim.arenaH = sim.opts.vh * sim.arenaScale
