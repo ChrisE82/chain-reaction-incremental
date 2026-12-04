@@ -100,20 +100,20 @@
     ],
     "_relicsComment": "Economy v2 relic pool: every relic has a downside so none is 'always take'. Effects live in src/relics.js.",
     "relics": [
-      { "id": "echo",           "name": "Echo",           "cost": 400, "stackable": false, "desc": "Hold +3% per Speed level (max +40%) · Size −15%" },
-      { "id": "lens",           "name": "Lens",           "cost": 400, "stackable": false, "desc": "Size +4% per Hold level · Speed −30%" },
-      { "id": "glass",          "name": "Glass",          "cost": 400, "stackable": false, "desc": "Coins ×2 · Size −25%" },
-      { "id": "warm_fusion",    "name": "Warm Fusion",    "cost": 600, "stackable": false, "desc": "Red · Orange · Yellow all use the group's best levels · Cool colors −40% Size/Hold/Speed" },
-      { "id": "cool_fusion",    "name": "Cool Fusion",    "cost": 600, "stackable": false, "desc": "Violet · Blue · Green all use the group's best levels · Warm colors −40% Size/Hold/Speed" },
-      { "id": "spillover",      "name": "Spillover",      "cost": 500, "stackable": false, "desc": "Other colors gain 1/4 of your top color's levels · Top color loses half its own" },
-      { "id": "heatwave",       "name": "Heatwave",       "cost": 400, "stackable": false, "desc": "Warm Size +30% · Cool Size −20%" },
-      { "id": "deep_freeze",    "name": "Deep Freeze",    "cost": 400, "stackable": false, "desc": "Cool Hold +50% · Warm Hold −20%" },
-      { "id": "monochrome",     "name": "Monochrome",     "cost": 500, "stackable": false, "desc": "Top color Size/Hold/Speed +30% · All others −30%" },
-      { "id": "chain_catalyst", "name": "Chain Catalyst", "cost": 500, "stackable": false, "desc": "Chains of 10+ pay ×2.5 bonus · Shorter chains pay no bonus" },
-      { "id": "crowd",          "name": "Crowd",          "cost": 450, "stackable": false, "desc": "+1 ball of every color · Size −10%" },
-      { "id": "warm_order",     "name": "Warm Order",     "cost": 700, "stackable": false, "desc": "Ball buys skip cool colors · Balls cost ×1.5" },
-      { "id": "cool_order",     "name": "Cool Order",     "cost": 700, "stackable": false, "desc": "Ball buys skip warm colors · Balls cost ×1.5" },
-      { "id": "cramped",        "name": "Cramped",        "cost": 450, "stackable": false, "desc": "Board 20% smaller · Hold −40%" }
+      { "id": "echo",           "name": "Echo",           "cost": 400, "rarity": "common", "stackable": false, "desc": "Hold +3% per Speed level (max +40%) · Size −15%" },
+      { "id": "lens",           "name": "Lens",           "cost": 400, "rarity": "common", "stackable": false, "desc": "Size +4% per Hold level · Speed −30%" },
+      { "id": "glass",          "name": "Glass",          "cost": 400, "rarity": "common", "stackable": false, "desc": "Coins ×2 · Size −25%" },
+      { "id": "warm_fusion",    "name": "Warm Fusion",    "cost": 600, "rarity": "rare", "stackable": false, "desc": "Red · Orange · Yellow all use the group's best levels · Cool colors −40% Size/Hold/Speed" },
+      { "id": "cool_fusion",    "name": "Cool Fusion",    "cost": 600, "rarity": "rare", "stackable": false, "desc": "Violet · Blue · Green all use the group's best levels · Warm colors −40% Size/Hold/Speed" },
+      { "id": "spillover",      "name": "Spillover",      "cost": 500, "rarity": "uncommon", "stackable": false, "desc": "Other colors gain 1/4 of your top color's levels · Top color loses half its own" },
+      { "id": "heatwave",       "name": "Heatwave",       "cost": 400, "rarity": "common", "stackable": false, "desc": "Warm Size +30% · Cool Size −20%" },
+      { "id": "deep_freeze",    "name": "Deep Freeze",    "cost": 400, "rarity": "common", "stackable": false, "desc": "Cool Hold +50% · Warm Hold −20%" },
+      { "id": "monochrome",     "name": "Monochrome",     "cost": 500, "rarity": "uncommon", "stackable": false, "desc": "Top color Size/Hold/Speed +30% · All others −30%" },
+      { "id": "chain_catalyst", "name": "Chain Catalyst", "cost": 500, "rarity": "uncommon", "stackable": false, "desc": "Chains of 10+ pay ×2.5 bonus · Shorter chains pay no bonus" },
+      { "id": "crowd",          "name": "Crowd",          "cost": 450, "rarity": "uncommon", "stackable": false, "desc": "+1 ball of every color · Size −10%" },
+      { "id": "warm_order",     "name": "Warm Order",     "cost": 700, "rarity": "legendary", "stackable": false, "desc": "Ball buys skip cool colors · Balls cost ×1.5" },
+      { "id": "cool_order",     "name": "Cool Order",     "cost": 700, "rarity": "legendary", "stackable": false, "desc": "Ball buys skip warm colors · Balls cost ×1.5" },
+      { "id": "cramped",        "name": "Cramped",        "cost": 450, "rarity": "common", "stackable": false, "desc": "Board 20% smaller · Hold −40%" }
     ]
   }
 }

@@ -902,6 +902,18 @@ function addBallForColor(colorKey) {
 // ─── Main loop ────────────────────────────────────────────────────────────
 const _TARGET_FRAME_MS = _isMobile ? 1000 / 30 : 1000 / 60
 
+// ─── Relic rarity ─────────────────────────────────────────────────────────
+// Per store slot, by round: legendary 0.04% in round 1, 2.6% round 8, 5.8% round 12,
+// 6% cap; rare 4% → 18% cap. Seeing a given Order AND Fusion by round 12 ≈ 15%.
+const RELIC_TIERS = ['legendary', 'rare', 'uncommon', 'common']
+const RELIC_TIER_COLOR = { common: '#9aa', uncommon: '#39ff14', rare: '#00c8ff', legendary: '#ff9900' }
+function relicTierOdds(round) {
+  const legendary = Math.min(0.06, 0.0004 * round * round)
+  const rare      = Math.min(0.18, 0.03 + 0.008 * round)
+  const uncommon  = 0.30
+  return { legendary, rare, uncommon, common: 1 - legendary - rare - uncommon }
+}
+
 // ─── Fast-forward (hold right mouse button) ──────────────────────────────
 const FAST_FORWARD_STEPS = 4
 let fastForwardHeld = false
@@ -3422,12 +3434,22 @@ function buildBetweenStore() {
     if (rd2.maxStack && stackCount >= rd2.maxStack) return false
     return true
   })
-  // Shuffle and pick 2 relic offers
-  for (let i = availRelics.length - 1; i > 0; i--) {
-    const j = Math.floor(storeRng() * (i + 1));
-    [availRelics[i], availRelics[j]] = [availRelics[j], availRelics[i]]
+  // Pick 2 relic offers by rarity (see relicTierOdds): roll a tier per slot, then a
+  // relic of that tier; if none is left in that tier, fall back to the next lower one.
+  const relicOffers = []
+  const _pool = [...availRelics]
+  for (let slot = 0; slot < 2 && _pool.length; slot++) {
+    const odds = relicTierOdds(rd.number)
+    let roll = storeRng(), tierIdx = 0
+    for (; tierIdx < RELIC_TIERS.length - 1; tierIdx++) { roll -= odds[RELIC_TIERS[tierIdx]]; if (roll < 0) break }
+    let pick = null
+    for (let t = tierIdx; t < RELIC_TIERS.length && !pick; t++) {
+      const inTier = _pool.filter(r => (r.rarity ?? 'common') === RELIC_TIERS[t])
+      if (inTier.length) pick = inTier[Math.floor(storeRng() * inTier.length)]
+    }
+    if (!pick) pick = _pool[Math.floor(storeRng() * _pool.length)]
+    relicOffers.push(pick); _pool.splice(_pool.indexOf(pick), 1)
   }
-  const relicOffers = availRelics.slice(0, 2)
 
   // Economy v2 store prices: indexed to the round goal so the shop keeps pace with
   // the run (one currency); special balls ×1.6 per copy of that type already owned.
@@ -3511,6 +3533,7 @@ function buildBetweenStore() {
         <span class="bs-icon" style="color:#ffe500">&#11042;</span>
         <div class="bs-body">
           <span class="bs-name">${relic.name.toUpperCase()}</span>
+          <span class="bs-rarity" style="color:${RELIC_TIER_COLOR[relic.rarity ?? 'common']}">${(relic.rarity ?? 'common').toUpperCase()}</span>
           ${stackCount > 0 ? `<span class="bs-stack">OWNED: ${stackCount}${relic.maxStack ? ' / ' + relic.maxStack : ''}</span>` : ''}
           <span class="bs-desc">${desc}</span>
         </div>

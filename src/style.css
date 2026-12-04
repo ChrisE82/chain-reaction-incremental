@@ -2613,3 +2613,4 @@ body.gp-active * { cursor: none !important; }
   -webkit-tap-highlight-color: transparent;
 }
 .hud-speed-btn.fast { color: #ffe500; text-shadow: 0 0 8px rgba(255,229,0,0.6); }
+.bs-rarity { font-family: 'Orbitron', monospace; font-size: clamp(0.7rem, 1.5vh, 1.1rem); font-weight: 700; letter-spacing: 0.16em; }
