@@ -27,8 +27,8 @@ export const RELICS = {
   fuse:     { name: 'Long Fuse',     desc: 'Hold +40%, Size -15%',               fx: st => { st.holdMs *= 1.4; st.maxRadius *= 0.85 } },
   burner:   { name: 'Afterburner',   desc: 'Speed +50%, Hold -25%',              fx: st => { st.speed *= 1.5; st.holdMs *= 0.75 } },
   bang:     { name: 'Big Bang',      desc: 'Size +30%, Speed -40%',              fx: st => { st.maxRadius *= 1.3; st.speed *= 0.6 } },
-  echo:     { name: 'Echo',          desc: 'Hold +3% per Speed level (max +40%)', fx: (st, b) => { st.holdMs *= 1 + Math.min(0.4, 0.03 * LV(b, 'speed')) } },
-  lens:     { name: 'Lens',          desc: 'Size +4% per Hold level',            fx: (st, b) => { st.maxRadius *= 1 + 0.04 * LV(b, 'duration') } },
+  echo:     { name: 'Echo',          desc: 'Hold +3% per Speed level (max +40%); Size -15%', fx: (st, b) => { st.holdMs *= 1 + Math.min(0.4, 0.03 * LV(b, 'speed')); st.maxRadius *= 0.85 } },
+  lens:     { name: 'Lens',          desc: 'Size +4% per Hold level; Speed -30%', fx: (st, b) => { st.maxRadius *= 1 + 0.04 * LV(b, 'duration'); st.speed *= 0.7 } },
   glass:    { name: 'Glass',         desc: 'Coins x2, Size -25%',                fx: st => { st.value *= 2; st.maxRadius *= 0.75 } },
   anchor:   { name: 'Anchor',        desc: 'Blasts stop dead (no drift); Hold +60%', setup: () => { CHAIN.drift = 0 }, fx: st => { st.holdMs *= 1.6 } },
   // color relics
@@ -36,19 +36,20 @@ export const RELICS = {
   // Chris: powerful relics carry a real downside. Fusion = full share within the group, the other group takes a big hit.
   warmfus:  { name: 'Warm Fusion',   desc: 'Warm colors all use the group\'s best level; cool colors -40% Size/Hold/Speed', fx: (st, b, c, sim) => fuse(st, b, c, sim, WARM, COOL) },
   coolfus:  { name: 'Cool Fusion',   desc: 'Cool colors all use the group\'s best level; warm colors -40% Size/Hold/Speed', fx: (st, b, c, sim) => fuse(st, b, c, sim, COOL, WARM) },
-  spill:    { name: 'Spillover',     desc: 'Every other color gets 1/3 of your top color\'s levels; top color pays x0.5', fx: (st, b, c, sim) => {
-    const tc = topColor(sim); if (c === tc) { st.value *= 0.5; return }
-    const t = sim.st.colorBuckets[tc]
-    for (const k of STATS) setLv(st, b, k, LV(b, k) + LV(t, k) / 3) } },
+  spill:    { name: 'Spillover',     desc: 'Every other color gets 1/4 of your top color\'s levels; top color loses half of its own', fx: (st, b, c, sim) => {
+    const tc = topColor(sim), t = sim.st.colorBuckets[tc]
+    for (const k of STATS) setLv(st, b, k, c === tc ? LV(b, k) / 2 : LV(b, k) + LV(t, k) / 4) } },
   heat:     { name: 'Heatwave',      desc: 'Warm Size +30%, cool Size -20%',     fx: (st, b, c) => { st.maxRadius *= WARM.includes(c) ? 1.3 : 0.8 } },
   chill:    { name: 'Deep Freeze',   desc: 'Cool Hold +50%, warm Hold -20%',     fx: (st, b, c) => { st.holdMs *= COOL.includes(c) ? 1.5 : 0.8 } },
-  mono:     { name: 'Monochrome',    desc: 'Top color coins x3, others x0.5',    fx: (st, b, c, sim) => { st.value *= c === topColor(sim) ? 3 : 0.5 } },
+  mono:     { name: 'Monochrome',    desc: 'Top color Size/Hold/Speed +30%, all others -30%', fx: (st, b, c, sim) => { const m = c === topColor(sim) ? 1.3 : 0.7; st.maxRadius *= m; st.holdMs *= m; st.speed *= m } },
   // economy / ball-count relics
-  catalyst: { name: 'Chain Catalyst', desc: 'Chain bonus +50% (dev)', relic: 'chain_catalyst' },
+  catalyst: { name: 'Chain Catalyst', desc: 'Chains of 10+ pay x2.5 bonus; shorter chains pay no bonus', chainBonus: (sim, c, bonus) => c.index >= 10 ? bonus * 2.5 : 0 },
   crowd:    { name: 'Crowd',         desc: '+1 ball per color, Size -10%', setup: (sim) => { for (const c of COLOR_ORDER) sim.st.colorBuckets[c].ballsOwned++; sim.st.totalBallsPurchased += 6 }, fx: st => { st.maxRadius *= 0.9 } },
-  cramped:  { name: 'Cramped',       desc: 'Board 15% smaller, coins -40%', board: 0.85, fx: st => { st.value *= 0.6 } },
+  // Cramped: tried coins -40%, Size -25% (both 'always take'), Hold -40%; Speed -40% splits builds best.
+  cramped:  { name: 'Cramped',       desc: 'Board 20% smaller; Speed -40%', board: 0.8, fx: st => { st.speed *= 0.6 } },
 }
 let active = []
+ECON.chainBonus = (sim, c, bonus) => { for (const k of active) if (RELICS[k].chainBonus) bonus = RELICS[k].chainBonus(sim, c, bonus); return bonus }
 ECON.stats = (st, b, c, sim) => {
   for (const k of STATS) { const [f, v] = BASE[k]; st[f] = v * (1 + KS[k] * LV(b, k)) }
   for (const k of active) RELICS[k].fx?.(st, b, c, sim)
@@ -64,6 +65,7 @@ export const BUILDS = {
   'red-allin':  { red: { diameter: 12, duration: 12, speed: 12 } },
   'red-7':      { red: { diameter: 7, duration: 7, speed: 7 } },
   'red-9':      { red: { diameter: 9, duration: 9, speed: 9 } },
+  'blue-7':     { blue: { diameter: 7, duration: 7, speed: 7 } },
   'red-size':   { red: { diameter: 14 } },
   'warm-size+red-mix': { ...add(WARM, { diameter: 6 }), red: { diameter: 6, duration: 6, speed: 6 } },
   'even':       add(COLOR_ORDER, { diameter: 2, duration: 2, speed: 2 }),
@@ -79,7 +81,7 @@ function runOnce(build, set, seed, specials = []) {
   }
   sim.st.totalBallsPurchased = 24
   for (const sp of specials) { const [c, t] = sp.split(':'); if (t === 'ball') { sim.st.colorBuckets[c].ballsOwned++; sim.st.totalBallsPurchased++ } else sim.st.colorBuckets[c].specialBalls.push(t) }
-  sim.st.relics = set.map(k => RELICS[k].relic).filter(Boolean)
+  sim.st.relics = set.flatMap(k => RELICS[k].relics || (RELICS[k].relic ? [RELICS[k].relic] : []))
   sim.fx = null
   for (const k of set) { RELICS[k].setup?.(sim); if (RELICS[k].board) ECON.boardMult *= RELICS[k].board }
   sim.st.round.goal = 0; sim.st.coins = 0

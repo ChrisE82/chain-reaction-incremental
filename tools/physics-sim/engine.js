@@ -38,7 +38,7 @@ export const VIRTUAL_H = 150
 // CHAIN.depth is a number (all colors) or (sim, colorKey) => number.
 export const CHAIN = { depth: Infinity, mode: 'carrier', drift: 0 } // drift: blasts keep this fraction of their speed while expanding/holding // mode 'root': depth from the color of the wave-1 ball the wave came from
 const depthOf = (sim, c) => typeof CHAIN.depth === 'function' ? CHAIN.depth(sim, c) : CHAIN.depth
-export const ECON = { stats: null, ballCost: null, upgradeCost: null, tapCost: null, goal: null, storeCost: null }
+export const ECON = { chainBonus: null, stats: null, ballCost: null, upgradeCost: null, tapCost: null, goal: null, storeCost: null }
 const BALL_RADIUS           = 2.4
 const BALL_COLLISION_RADIUS = BALL_RADIUS * 1.15
 const REFILL_START_DELAY    = 150
@@ -246,7 +246,8 @@ function endChain(sim) {
   if (!c) return
   const baseMult = getChainMultiplier(c.index)
   const mult = Math.floor(baseMult * (1 + 0.5 * relicFx(sim).chainCatalyst))
-  const bonus = mult > 0 ? Math.floor(c.chainContrib * mult) : 0
+  let bonus = mult > 0 ? Math.floor(c.chainContrib * mult) : 0
+  if (ECON.chainBonus) bonus = Math.floor(ECON.chainBonus(sim, c, bonus))
   if (bonus > 0) { earn(sim, bonus); sim.rs.chainBonusCoins += bonus }
   sim.rs.chains.push({ len: c.index, coins: c.coins, bonus, balls: sim.balls.length })
   sim.chain = null
