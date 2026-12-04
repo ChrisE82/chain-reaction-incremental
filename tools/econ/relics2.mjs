@@ -16,9 +16,9 @@ const KS = { diameter: 0.12, duration: +(process.env.KH || 0.2), speed: 0.12 }
 const BASE = { diameter: ['maxRadius', 8.5], duration: ['holdMs', 650], speed: ['speed', 0.45] }
 // Re-derive a stat as if this color's level were `lv`.
 const setLv = (st, b, k, lv) => { const [f] = BASE[k]; st[f] *= (1 + KS[k] * lv) / (1 + KS[k] * LV(b, k)) }
-function fuse(st, b, c, sim, group) {
-  if (!group.includes(c)) return
-  for (const k of STATS) { const best = Math.max(...group.map(x => LV(sim.st.colorBuckets[x], k))); setLv(st, b, k, LV(b, k) + (best - LV(b, k)) / 2) }
+function fuse(st, b, c, sim, group, other) {
+  if (other.includes(c)) { st.maxRadius *= 0.6; st.holdMs *= 0.6; st.speed *= 0.6; return }
+  for (const k of STATS) setLv(st, b, k, Math.max(...group.map(x => LV(sim.st.colorBuckets[x], k))))
 }
 const topColor = sim => COLOR_ORDER.reduce((a, c) => { const t = x => STATS.reduce((s, k) => s + LV(sim.st.colorBuckets[x], k), 0); return t(c) > t(a) ? c : a })
 // Each relic: stat fx (st, bucket, color, sim), or run setup (dev relic id / extra balls / board).
@@ -33,19 +33,20 @@ export const RELICS = {
   anchor:   { name: 'Anchor',        desc: 'Blasts stop dead (no drift); Hold +60%', setup: () => { CHAIN.drift = 0 }, fx: st => { st.holdMs *= 1.6 } },
   // color relics
   // dev's Fusion copied the group's best level to all three colors (x51 on a one-color build); now closes half the gap
-  warmfus:  { name: 'Warm Fusion',   desc: 'Warm colors close half the gap to the group\'s best level', fx: (st, b, c, sim) => fuse(st, b, c, sim, WARM) },
-  coolfus:  { name: 'Cool Fusion',   desc: 'Cool colors close half the gap to the group\'s best level', fx: (st, b, c, sim) => fuse(st, b, c, sim, COOL) },
-  spill:    { name: 'Spillover',     desc: 'Every color gets 1/4 of your top color\'s levels', fx: (st, b, c, sim) => {
-    const tc = topColor(sim); if (c === tc) return
+  // Chris: powerful relics carry a real downside. Fusion = full share within the group, the other group takes a big hit.
+  warmfus:  { name: 'Warm Fusion',   desc: 'Warm colors all use the group\'s best level; cool colors -40% Size/Hold/Speed', fx: (st, b, c, sim) => fuse(st, b, c, sim, WARM, COOL) },
+  coolfus:  { name: 'Cool Fusion',   desc: 'Cool colors all use the group\'s best level; warm colors -40% Size/Hold/Speed', fx: (st, b, c, sim) => fuse(st, b, c, sim, COOL, WARM) },
+  spill:    { name: 'Spillover',     desc: 'Every other color gets 1/3 of your top color\'s levels; top color pays x0.5', fx: (st, b, c, sim) => {
+    const tc = topColor(sim); if (c === tc) { st.value *= 0.5; return }
     const t = sim.st.colorBuckets[tc]
-    for (const k of STATS) setLv(st, b, k, LV(b, k) + LV(t, k) / 4) } },
+    for (const k of STATS) setLv(st, b, k, LV(b, k) + LV(t, k) / 3) } },
   heat:     { name: 'Heatwave',      desc: 'Warm Size +30%, cool Size -20%',     fx: (st, b, c) => { st.maxRadius *= WARM.includes(c) ? 1.3 : 0.8 } },
   chill:    { name: 'Deep Freeze',   desc: 'Cool Hold +50%, warm Hold -20%',     fx: (st, b, c) => { st.holdMs *= COOL.includes(c) ? 1.5 : 0.8 } },
   mono:     { name: 'Monochrome',    desc: 'Top color coins x3, others x0.5',    fx: (st, b, c, sim) => { st.value *= c === topColor(sim) ? 3 : 0.5 } },
   // economy / ball-count relics
   catalyst: { name: 'Chain Catalyst', desc: 'Chain bonus +50% (dev)', relic: 'chain_catalyst' },
   crowd:    { name: 'Crowd',         desc: '+1 ball per color, Size -10%', setup: (sim) => { for (const c of COLOR_ORDER) sim.st.colorBuckets[c].ballsOwned++; sim.st.totalBallsPurchased += 6 }, fx: st => { st.maxRadius *= 0.9 } },
-  cramped:  { name: 'Cramped',       desc: 'Board 15% smaller, coins -20%', board: 0.85, fx: st => { st.value *= 0.8 } },
+  cramped:  { name: 'Cramped',       desc: 'Board 15% smaller, coins -40%', board: 0.85, fx: st => { st.value *= 0.6 } },
 }
 let active = []
 ECON.stats = (st, b, c, sim) => {
@@ -63,6 +64,7 @@ export const BUILDS = {
   'red-allin':  { red: { diameter: 12, duration: 12, speed: 12 } },
   'red-7':      { red: { diameter: 7, duration: 7, speed: 7 } },
   'red-9':      { red: { diameter: 9, duration: 9, speed: 9 } },
+  'red-size':   { red: { diameter: 14 } },
   'warm-size+red-mix': { ...add(WARM, { diameter: 6 }), red: { diameter: 6, duration: 6, speed: 6 } },
   'even':       add(COLOR_ORDER, { diameter: 2, duration: 2, speed: 2 }),
 }
