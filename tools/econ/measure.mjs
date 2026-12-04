@@ -3,7 +3,7 @@
 import { createRun, startRound, canTap, step, settle, COLOR_ORDER } from '../physics-sim/engine.js'
 import { AIMS } from '../physics-sim/bots.js'
 import './aim.js'
-const main = process.argv[1].endsWith('measure.mjs')
+const main = /measure\.mjs$/.test(process.argv[1] || '') && !process.env.NO_MAIN
 const [aimK = 'patient', R = '4', arena = '212x119', Ns = '6,12,18', Ls = '0,4,8'] = main ? process.argv.slice(2) : []
 const [vw, vh] = arena.split('x').map(Number)
 export function measure(N, L, { rounds = +R, valueLevel = 0, tapLevel = 0, aim = aimK, stat = null, extra = 0, colorOnly = null } = {}) {
@@ -15,7 +15,10 @@ export function measure(N, L, { rounds = +R, valueLevel = 0, tapLevel = 0, aim =
       const b = sim.st.colorBuckets[c]
       b.ballsOwned = Math.floor(N / 6) + (i < N % 6 ? 1 : 0)
       b.speedLevel = b.diameterLevel = b.durationLevel = L
-      if (stat && (!colorOnly || colorOnly === c)) b[stat + 'Level'] += extra
+      if (stat && (!colorOnly || colorOnly === c)) {
+        if (typeof stat === 'object') for (const k in stat) b[k + 'Level'] += stat[k]
+        else b[stat + 'Level'] += extra
+      }
       b.valueLevel = valueLevel
     })
     sim.st.totalBallsPurchased = N

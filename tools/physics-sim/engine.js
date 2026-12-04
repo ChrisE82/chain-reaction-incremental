@@ -36,7 +36,7 @@ export const VIRTUAL_H = 150
 // ballCost(st) · upgradeCost(st, color, type) · tapCost(st, stat) · goal(round) · storeCost(st, kind, id)
 // Chain depth prototype: a ball of wave >= its color's depth pops but doesn't spread.
 // CHAIN.depth is a number (all colors) or (sim, colorKey) => number.
-export const CHAIN = { depth: Infinity, mode: 'carrier' } // mode 'root': depth from the color of the wave-1 ball the wave came from
+export const CHAIN = { depth: Infinity, mode: 'carrier', drift: 0 } // drift: blasts keep this fraction of their speed while expanding/holding // mode 'root': depth from the color of the wave-1 ball the wave came from
 const depthOf = (sim, c) => typeof CHAIN.depth === 'function' ? CHAIN.depth(sim, c) : CHAIN.depth
 export const ECON = { stats: null, ballCost: null, upgradeCost: null, tapCost: null, goal: null, storeCost: null }
 const BALL_RADIUS           = 2.4
@@ -274,7 +274,7 @@ function triggerBall(sim, b, gen = 1, root = null) {
   b.state = 'expanding'; b.expTimer = 0; b.curRadius = 0
   b.gen = gen
   b.root = root || b.colorKey
-  b.vx = 0; b.vy = 0
+  if (CHAIN.drift) { b.vx *= CHAIN.drift; b.vy *= CHAIN.drift } else { b.vx = 0; b.vy = 0 }
   const coins = Math.round(b.value * relicFx(sim).coinMult)
   if (sim.chain) {
     sim.chain.index++
@@ -561,7 +561,7 @@ export function step(sim) {
 
   for (const b of balls) {
     if (b.state === 'respawning') continue   // respawnMs is effectively infinite in this build
-    if (b.state !== 'idle') continue
+    if (b.state !== 'idle' && !(CHAIN.drift && (b.state === 'expanding' || b.state === 'holding'))) continue
     if (b.spawnInTimer >= 0) {
       b.spawnInTimer += dt
       if (b.spawnInTimer >= b.spawnInDelay + SPAWN_GROW_DURATION + SPAWN_SETTLE_DURATION) b.spawnInTimer = -1
