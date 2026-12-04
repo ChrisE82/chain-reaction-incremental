@@ -1,5 +1,6 @@
 ﻿// main.js — Chain Reaction: Idle  (game loop, input, rendering)
 
+import { relicBucket, applyRelicStats, relicChainBonus, relicBoardMult } from './relics.js'
 import {
   getState, addCoins, recordChainEnd, recordKickstart,
   recordBallPopped, recordManualClick, resetCurrentStatsForPrestige,
@@ -251,18 +252,25 @@ const SPAWN_SETTLE_DURATION = 160   // ms: scale 1.15 → 1.0
  */
 function effectiveBallCount(st) {
   let n = st.totalBallsPurchased
+  if ((st.relics ?? []).includes('crowd')) n += COLOR_ORDER.length
   for (const c of COLOR_ORDER) n += (st.colorBuckets[c]?.specialBalls?.length ?? 0)
   return n
 }
 
 // World size scales with owned ball count so 1–2 balls get a tight arena
 // (chains are easy to discover) while 9+ balls gradually expand the space.
+// Economy v2: past 12 balls the world keeps growing (√(n/12)) so crowding stays
+// constant and buying balls no longer causes a sudden whole-board tipping point.
+// ×0.794 = 212/267 restores the pre-widescreen density the sim was tuned on.
+const V2_DENSITY_SCALE = 0.794
 function getArenaScale(n) {
-  if (n <= 3)  return 0.55
-  if (n <= 6)  return 0.70
-  if (n <= 9)  return 0.85
-  if (n <= 12) return 1.00
-  return Math.min(1.20, 1.0 + Math.log1p(n - 13) * 0.07)
+  let s
+  if (n <= 3)       s = 0.55
+  else if (n <= 6)  s = 0.70
+  else if (n <= 9)  s = 0.85
+  else if (n <= 12) s = 1.00
+  else              s = Math.sqrt(n / 12)
+  return s * V2_DENSITY_SCALE * relicBoardMult(getState()?.relics)
 }
 
 let currentArenaScale = 1   // lerps toward target each frame; snapped on init & intro-end
@@ -377,7 +385,7 @@ function runAutoUpgrade(dt) {
     if (!bkt || bkt.ballsOwned === 0) continue
     for (const upgradeType of ['value', 'speed', 'diameter', 'duration']) {
       const level = bkt[upgradeType + 'Level'] ?? 0
-      const cost  = colorUpgradeCost(upgradeType, level, autoCycle)
+      const cost  = colorUpgradeCost(upgradeType, level, autoCycle, colorKey)
       if (cost <= st.coins && cost < bestCost) {
         bestCost  = cost
         bestColor = colorKey
@@ -437,7 +445,7 @@ function endChain() {
     const baseMult   = getChainMultiplier(chainLen)
     const catFactor  = 1 + 0.5 * relicFx().chainCatalyst
     const mult       = Math.floor(baseMult * catFactor)
-    const bonus      = mult > 0 ? Math.floor(chainBase * mult) : 0
+    const bonus      = relicChainBonus(getState().relics, chainLen, mult > 0 ? Math.floor(chainBase * mult) : 0)
     if (bonus > 0) {
       addCoins(bonus)
       spawnChainBonusLabel(chainLen, mult, bonus)
@@ -625,8 +633,8 @@ function makeBall(colorKey, ballType = 'normal') {
   const st    = getState()
   const fx    = relicFx()
   // Use fusion-aware bucket for stat derivation
-  const bkt   = resolvedBucket(st, colorKey, fx)
-  const stats = statsFromBucket(bkt)
+  const bkt   = relicBucket(st, colorKey)
+  const stats = applyRelicStats(statsFromBucket(bkt), colorKey, st, bkt)
 
   // Apply global relic amplifiers
   stats.speed     *= fx.speedMult
@@ -763,7 +771,9 @@ function triggerBall(b, src) {
   b.state     = 'expanding'
   b.expTimer  = 0
   b.curRadius = 0
-  b.vx = 0; b.vy = 0
+  // Economy v2: blasts keep drifting while they grow and hold, so Speed × Hold
+  // decides how much board a blast sweeps (intro keeps the old still blasts).
+  if (introMode) { b.vx = 0; b.vy = 0 }
   b.flash = 1.0
 
   const chainIndex = currentChain ? currentChain.index : 0
@@ -843,8 +853,8 @@ function triggerAtPoint(vx, vy) {
 function syncColorBalls(colorKey) {
   const st  = getState()
   const fx  = relicFx()
-  const bkt = resolvedBucket(st, colorKey, fx)
-  const base = statsFromBucket(bkt)
+  const bkt = relicBucket(st, colorKey)
+  const base = applyRelicStats(statsFromBucket(bkt), colorKey, st, bkt)
   // Apply relic amplifiers to base stats
   base.speed     *= fx.speedMult
   base.maxRadius *= fx.radiusMult
@@ -1042,8 +1052,8 @@ function refillAllOwnedBalls() {
     if (b.isIntro) {
       stats = INTRO_STATS
     } else {
-      const bkt  = resolvedBucket(st, b.colorKey, fx)
-      stats       = statsFromBucket(bkt)
+      const bkt  = relicBucket(st, b.colorKey)
+      stats       = applyRelicStats(statsFromBucket(bkt), b.colorKey, st, bkt)
       stats.speed     *= fx.speedMult
       stats.maxRadius *= fx.radiusMult
       stats.holdMs     = Math.round(stats.holdMs * fx.durationMult)
@@ -1127,6 +1137,15 @@ function update(dt) {
       continue
     }
 
+    if (b.state === 'expanding' || b.state === 'holding') {
+      // Drifting blast (economy v2): move and bounce, no squash
+      b.x += b.vx * dtNorm; b.y += b.vy * dtNorm
+      if (b.x - r < 0)      { b.x = r;          b.vx *= -1 }
+      if (b.x + r > arenaW) { b.x = arenaW - r; b.vx *= -1 }
+      if (b.y - r < 0)      { b.y = r;          b.vy *= -1 }
+      if (b.y + r > arenaH) { b.y = arenaH - r; b.vy *= -1 }
+      continue
+    }
     if (b.state !== 'idle') continue
 
     // Advance spawn-in animation; clear when fully settled
@@ -2064,7 +2083,7 @@ function findCheapestColorUpgrade(st) {
     if (!bkt || bkt.ballsOwned === 0) continue
     for (const upgradeType of ['value', 'speed', 'diameter', 'duration']) {
       const level = bkt[upgradeType + 'Level'] ?? 0
-      const cost  = colorUpgradeCost(upgradeType, level, cycle)
+      const cost  = colorUpgradeCost(upgradeType, level, cycle, colorKey)
       if (!best || cost < best.cost) best = { color: colorKey, upgradeType, cost }
     }
   }
@@ -2114,7 +2133,7 @@ function findSuggestedColorUpgrade(st) {
       if (!chainReady && upgradeType === 'value') continue
 
       const level    = bkt[upgradeType + 'Level'] ?? 0
-      const cost     = colorUpgradeCost(upgradeType, level, cycle)
+      const cost     = colorUpgradeCost(upgradeType, level, cycle, colorKey)
       const curVal   = getUpgradeStatValue(upgradeType, bkt)
       const nextBkt  = { ...bkt, [upgradeType + 'Level']: level + 1 }
       const nextVal  = getUpgradeStatValue(upgradeType, nextBkt)
@@ -2807,7 +2826,7 @@ function buildShop() {
 
       for (const { type, icon, label } of UPGRADE_TYPE_DEFS) {
         const level     = bkt[type + 'Level'] ?? 0
-        const cost      = colorUpgradeCost(type, level, progress.cycle)
+        const cost      = colorUpgradeCost(type, level, progress.cycle, colorKey)
         const canAfford = devFreeUpgradesEnabled || st.coins >= cost
 
         const row = document.createElement('button')
@@ -2853,7 +2872,7 @@ function buildShop() {
           () => devFreeUpgradesEnabled ||
             getState().coins >= colorUpgradeCost(type,
               getState().colorBuckets[colorKey]?.[type + 'Level'] ?? 0,
-              progress.cycle)
+              progress.cycle, colorKey)
         )
         grid.appendChild(row)
       }
@@ -2864,7 +2883,7 @@ function buildShop() {
       chips.className = 'bucket-collapsed-row'
       for (const { type, icon } of UPGRADE_TYPE_DEFS) {
         const level     = bkt[type + 'Level'] ?? 0
-        const cost      = colorUpgradeCost(type, level, progress.cycle)
+        const cost      = colorUpgradeCost(type, level, progress.cycle, colorKey)
         const canAfford = devFreeUpgradesEnabled || st.coins >= cost
         const utColor   = UPGRADE_TYPE_COLOR[type]
         // Pass null for onClick — armedHold handles all purchase interactions
@@ -2887,7 +2906,7 @@ function buildShop() {
           () => devFreeUpgradesEnabled ||
             getState().coins >= colorUpgradeCost(type,
               getState().colorBuckets[colorKey]?.[type + 'Level'] ?? 0,
-              progress.cycle)
+              progress.cycle, colorKey)
         )
         chips.appendChild(chip)
       }
@@ -3343,10 +3362,8 @@ function buildBetweenStore() {
   const allBallCombos = []
   for (const colorKey of COLOR_ORDER) {
     const bkt = st.colorBuckets[colorKey] ?? {}
-    const owned = new Set(bkt.specialBalls ?? [])
-    for (const bt of Object.keys(SpecialBallDefs)) {
-      if (!owned.has(bt)) allBallCombos.push({ colorKey, ballType: bt })
-    }
+    // Economy v2: duplicates allowed; each extra copy of a type costs more (see v2SpecialCost)
+    for (const bt of Object.keys(SpecialBallDefs)) allBallCombos.push({ colorKey, ballType: bt })
   }
   // Shuffle and pick 2 ball offers
   for (let i = allBallCombos.length - 1; i > 0; i--) {
@@ -3370,6 +3387,16 @@ function buildBetweenStore() {
   }
   const relicOffers = availRelics.slice(0, 2)
 
+  // Economy v2 store prices: indexed to the round goal so the shop keeps pace with
+  // the run (one currency); special balls ×1.6 per copy of that type already owned.
+  const v2Goal = () => getRoundState().goal || 300
+  const v2RelicCost = relic => Math.ceil(Math.max(relic.cost, 0.35 * v2Goal()))
+  const v2SpecialCost = (def) => {
+    let copies = 0
+    for (const c of COLOR_ORDER) copies += (getState().colorBuckets[c]?.specialBalls ?? []).filter(t => t === def.id).length
+    return Math.ceil(Math.max(def.cost, 0.45 * v2Goal()) * Math.pow(1.6, copies))
+  }
+
   // Track purchased items this visit (so cards can go to sold state)
   const purchasedBalls  = new Set()
   const purchasedRelics = new Set()  // index-based for stackables
@@ -3389,7 +3416,8 @@ function buildBetweenStore() {
       const def     = SpecialBallDefs[ballType]
       const hex     = COLOR_HEX[colorKey]
       const isSold  = purchasedBalls.has(idx)
-      const canAfford = spendable >= def.cost
+      const cost    = v2SpecialCost(def)
+      const canAfford = spendable >= cost
 
       const parts = []
       if (def.speedMult)    parts.push(`Speed ×${def.speedMult}`)
@@ -3408,14 +3436,14 @@ function buildBetweenStore() {
           <span class="bs-name">${def.name.toUpperCase()} · ${colorKey.toUpperCase()}</span>
           <span class="bs-desc">${parts.join(' · ')}</span>
         </div>
-        <span class="bs-cost">◆ ${fmt(def.cost)}</span>
+        <span class="bs-cost">◆ ${fmt(cost)}</span>
         <button class="bs-btn" ${isSold || !canAfford ? 'disabled' : ''}>
-          ${isSold ? 'PURCHASED' : canAfford ? 'BUY' : 'NEED ◆' + fmt(def.cost - spendable)}
+          ${isSold ? 'PURCHASED' : canAfford ? 'BUY' : 'NEED ◆' + fmt(cost - spendable)}
         </button>`
 
       if (!isSold) {
         row.querySelector('button').addEventListener('click', () => {
-          if (buySpecialBall(colorKey, ballType, def.cost)) {
+          if (buySpecialBall(colorKey, ballType, cost)) {
             purchasedBalls.add(idx); _relicFx = null; renderStore()
           }
         })
@@ -3426,19 +3454,12 @@ function buildBetweenStore() {
     // ── Relic offer rows ─────────────────────────────────────────────
     relicOffers.forEach((relic, idx) => {
       const isSold    = purchasedRelics.has(idx)
-      const canAfford = spendable >= relic.cost
+      const cost      = v2RelicCost(relic)
+      const canAfford = spendable >= cost
       const stackCount = (getState().relics ?? []).filter(r => r === relic.id).length
       const atMax     = !!(relic.maxStack && stackCount >= relic.maxStack)
 
-      let desc = ''
-      if (relic.id.startsWith('amp_')) {
-        const type = relic.id.replace('amp_', '')
-        const pct  = Math.round(StoreConfig.ampPerPurchase * 100)
-        desc = `+${pct}% ${type} for all balls` + (stackCount > 0 ? ` — ×${(1 + (stackCount + 1) * StoreConfig.ampPerPurchase).toFixed(2)} total after` : '')
-      } else if (relic.id === 'warm_fusion')    { desc = 'Red · Orange · Yellow share highest upgrade level' }
-      else if (relic.id === 'cool_fusion')      { desc = 'Violet · Blue · Green share highest upgrade level' }
-      else if (relic.id === 'chain_catalyst')   { desc = 'Chain multiplier ×1.5 per stack' + (stackCount > 0 ? ` — ×${1 + (stackCount + 1) * 0.5} total` : '') }
-      else if (relic.id === 'clear_surge')      { desc = 'Clear bonus base +1 and cap +1 per stack' }
+      const desc = relic.desc ?? ''
 
       const row = document.createElement('div')
       row.className = 'bs-row bs-row-relic' + (isSold || atMax ? ' bs-sold' : '')
@@ -3450,14 +3471,14 @@ function buildBetweenStore() {
           ${stackCount > 0 ? `<span class="bs-stack">OWNED: ${stackCount}${relic.maxStack ? ' / ' + relic.maxStack : ''}</span>` : ''}
           <span class="bs-desc">${desc}</span>
         </div>
-        <span class="bs-cost">◆ ${fmt(relic.cost)}</span>
+        <span class="bs-cost">◆ ${fmt(cost)}</span>
         <button class="bs-btn" ${isSold || atMax || !canAfford ? 'disabled' : ''}>
-          ${isSold ? 'PURCHASED' : atMax ? 'MAX' : canAfford ? 'BUY' : 'NEED ◆' + fmt(relic.cost - spendable)}
+          ${isSold ? 'PURCHASED' : atMax ? 'MAX' : canAfford ? 'BUY' : 'NEED ◆' + fmt(cost - spendable)}
         </button>`
 
       if (!isSold && !atMax) {
         row.querySelector('button').addEventListener('click', () => {
-          if (buyRelic(relic.id, relic.cost)) {
+          if (buyRelic(relic.id, cost)) {
             purchasedRelics.add(idx); _relicFx = null; renderStore()
           }
         })
@@ -3485,7 +3506,7 @@ function buildBetweenStore() {
         const hex  = COLOR_HEX[t.colorKey]
         const icon = t.ballType ? (SpecialBallDefs[t.ballType]?.icon ?? '') : '◆'
         const name = t.ballType
-          ? `${colorKey.charAt(0).toUpperCase() + t.colorKey.slice(1)} ${SpecialBallDefs[t.ballType]?.name ?? t.ballType}`
+          ? `${t.colorKey.charAt(0).toUpperCase() + t.colorKey.slice(1)} ${SpecialBallDefs[t.ballType]?.name ?? t.ballType}`
           : t.colorKey.charAt(0).toUpperCase() + t.colorKey.slice(1)
         return `<button class="bs-burn-target" data-burn-idx="${i}" style="border-color:${hex};color:${hex}">${icon} ${name.toUpperCase()}</button>`
       }).join('')

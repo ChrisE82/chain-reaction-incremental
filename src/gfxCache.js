@@ -43,7 +43,7 @@ export function setSpriteRes(res) {
  * @param {number} r           ball radius in virtual units
  */
 export function getBallSprite(color, lightColor, r) {
-  const rB  = Math.round(r * 4) / 4                   // 0.25-vunit precision
+  const rB  = Math.max(0.25, Math.round(r * 4) / 4)   // 0.25-vunit precision; never ≤0 (negative arc radius threw)
   const key = `${color}|${rB}|${_ballRes}`
 
   let e = _cache.get(key)

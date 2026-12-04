@@ -81,28 +81,34 @@ export function chainEndBonus(chainLength, chainBaseValue) {
 // Pure exponential: cost = ceil(baseCost × growthRate^level × cycleMult^cycle)
 // cycle = completed color cycles (0 on first run, 1 after going through all 6, …)
 
-export function colorUpgradeCost(upgradeType, level, cycle = 0) {
-  const cfg = EconomyConstants.upgradeCost[upgradeType]
-  if (!cfg || cfg.baseCost === undefined) return Infinity
-  return Math.ceil(
-    cfg.baseCost
-    * Math.pow(cfg.growthRate, level)
-    * Math.pow(EconomyConstants.upgradeCost.cycleMult, cycle)
-  )
+// Economy v2: Size/Hold/Speed share one price curve per color AND one across all
+// colors, so pouring levels into one color gets expensive (forces choices) while
+// equal spend buys equal levels in any stat (no single best stat).
+//   cost = base × 1.12^(this color's Size+Hold+Speed levels) × 1.04^(all colors' levels)
+// Value keeps its own per-color curve. `level`/`cycle` kept for call-site compatibility.
+const V2_STAT_BASE   = { speed: 56, diameter: 35, duration: 28 }
+const V2_COLOR_GROWTH  = 1.12
+const V2_GLOBAL_GROWTH = 1.04
+const _statLv = b => (b?.speedLevel ?? 0) + (b?.diameterLevel ?? 0) + (b?.durationLevel ?? 0)
+
+export function colorUpgradeCost(upgradeType, level, cycle = 0, colorKey = null) {
+  if (upgradeType === 'value') return Math.ceil(60 * Math.pow(1.55, level))
+  const base = V2_STAT_BASE[upgradeType]
+  if (base === undefined) return Infinity
+  const buckets = state?.colorBuckets ?? {}
+  const colorLv = colorKey ? _statLv(buckets[colorKey]) : level * 3
+  let globalLv = 0
+  for (const c of COLOR_ORDER) globalLv += _statLv(buckets[c])
+  return Math.ceil(base * Math.pow(V2_COLOR_GROWTH, colorLv) * Math.pow(V2_GLOBAL_GROWTH, globalLv))
 }
 
 // ─── Ball purchase costs ──────────────────────────────────────────────────
 
+// Economy v2 (first guess): each ball ×1.3, matching the ~×1.3 income a ball adds
+// to a fully chaining board now that the arena keeps growing with ball count.
 export function nextBallCost(state) {
-  const n    = state.totalBallsPurchased
-  const ball = EconomyConstants.ball
-  if (ball.earlyTable[n] !== undefined) return ball.earlyTable[n]
-  const cycle = Math.floor(n / COLOR_ORDER.length)
-  return Math.ceil(
-    ball.lateBase
-    * Math.pow(ball.lateMult,  n - ball.lateStart)
-    * Math.pow(ball.cycleMult, Math.max(0, cycle - 1))
-  )
+  const n = state.totalBallsPurchased
+  return Math.ceil(250 * Math.pow(1.3, n - 6))
 }
 
 // ─── Tap upgrade costs ────────────────────────────────────────────────────
@@ -125,29 +131,23 @@ function plateau(level, maxBonus, curve) {
   return 1 + maxBonus * (1 - Math.exp(-level / curve))
 }
 
+// Economy v2: Size/Hold/Speed grow linearly and never cap, so every level matters
+// and the stats multiply each other (a drifting blast covers Size × Speed × Hold).
 function holdMs(level) {
-  const { baseMs, maxBonus, curve } = EconomyConstants.duration
-  return Math.round(baseMs * plateau(level, maxBonus, curve))
+  return Math.round(EconomyConstants.duration.baseMs * (1 + 0.20 * level))
 }
-// lv0→200 ms  lv1→237  lv5→363  lv10→437  lv20→480  max→600 ms
 
 function speedMult(level) {
-  const { maxBonus, curve } = EconomyConstants.speed
-  return plateau(level, maxBonus, curve)
+  return 1 + 0.12 * level
 }
-// speed u/ms: lv0→0.45  lv1→0.61  lv5→0.90  lv10→1.10  lv20→1.28  max→1.35
 
 function getExpansionRadius(level) {
-  const { baseR, maxR, curve } = EconomyConstants.diameter
-  return baseR + (maxR - baseR) * (1 - Math.exp(-level / curve))
+  return EconomyConstants.diameter.baseR * (1 + 0.12 * level)
 }
-// lv0→6.5  lv1→9.0  lv2→11.0  lv5→14.7  lv10→17.1  lv20→17.9  max→18
 
 function getBallValue(level) {
-  const { maxBonus, curve } = EconomyConstants.value
-  return Math.round(EconomyConstants.baseCoinValue * plateau(level, maxBonus, curve))
+  return Math.round(EconomyConstants.baseCoinValue * (1 + 0.25 * level))
 }
-// lv0→10  lv1→40  lv2→65  lv5→126  lv10→188  lv20→240  max→260
 
 export function clickStats(cl) {
   const rt = EconomyConstants.tap.radius
@@ -565,7 +565,7 @@ export function tryPurchaseColorUpgrade(color, upgradeType) {
   if (!bkt) return false
   const level = bkt[upgradeType + 'Level'] ?? 0
   const cycle = Math.floor(state.totalBallsPurchased / COLOR_ORDER.length)
-  const cost  = colorUpgradeCost(upgradeType, level, cycle)
+  const cost  = colorUpgradeCost(upgradeType, level, cycle, color)
   if (state.coins < cost) return false
   state.coins -= cost
   bkt[upgradeType + 'Level']++
@@ -709,6 +709,8 @@ export function buyRelic(id, cost) {
   if (state.coins < cost) return false
   state.coins -= cost
   state.relics.push(id)
+  // Crowd: one extra ball of every color
+  if (id === 'crowd') for (const c of COLOR_ORDER) if (state.colorBuckets[c]) state.colorBuckets[c].ballsOwned++
   saveState(state, true)
   return true
 }
