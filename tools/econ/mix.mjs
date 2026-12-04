@@ -22,6 +22,7 @@ const builds = {
   'size only': { diameter: x }, 'hold only': { duration: x }, 'speed only': { speed: x },
   'size+hold': { diameter: h, duration: h }, 'speed+hold': { speed: h, duration: h }, 'size+speed': { diameter: h, speed: h },
   'all three': { diameter: t, duration: t, speed: t },
+  ...(process.env.MIXL ? { ['mix +' + process.env.MIXL + ' each']: { diameter: +process.env.MIXL, duration: +process.env.MIXL, speed: +process.env.MIXL } } : {}),
 }
 const colorOnly = process.env.ONE || null
 const base = measure(+N, +L, { rounds: +R, aim })
