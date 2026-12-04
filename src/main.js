@@ -2223,21 +2223,33 @@ function expectedTapPayout(st) {
   return base + bonus
 }
 
+// How strongly the ring prefers the most-invested color (2 = up to 3× score).
+const SUGGEST_COMMIT_BONUS = 2.0
+
 // Returns { color, upgradeType, cost, score, marginalGain } for the best upgrade.
 // Falls back to the best-scoring one overall when nothing is affordable.
 function findSuggestedColorUpgrade(st) {
   const cycle = getColorOrderProgress(st).cycle
   const now   = expectedTapPayout(st)
   let bestAffordable = null, bestAny = null
+  // Nudge toward committing: colors with more balls and upgrade levels already in
+  // them get a bonus, so the ring builds a main color instead of spreading evenly.
+  const invest = c => {
+    const b = st.colorBuckets[c] ?? {}
+    return (b.ballsOwned ?? 0) + (b.specialBalls?.length ?? 0)
+      + 1.5 * ((b.valueLevel ?? 0) + (b.diameterLevel ?? 0) + (b.durationLevel ?? 0) + (b.speedLevel ?? 0))
+  }
+  const topInvest = Math.max(1, ...COLOR_ORDER.map(invest))
   for (const colorKey of COLOR_ORDER) {
     const bkt = st.colorBuckets[colorKey]
     if (!bkt || ((bkt.ballsOwned ?? 0) === 0 && !(bkt.specialBalls?.length))) continue
+    const commit = 1 + SUGGEST_COMMIT_BONUS * (invest(colorKey) / topInvest) ** 2
     for (const upgradeType of ['value', 'diameter', 'duration', 'speed']) {
       const level = bkt[upgradeType + 'Level'] ?? 0
       const cost  = colorUpgradeCost(upgradeType, level, cycle, colorKey)
       const next  = { ...st, colorBuckets: { ...st.colorBuckets, [colorKey]: { ...bkt, [upgradeType + 'Level']: level + 1 } } }
       const gain  = expectedTapPayout(next) - now
-      const score = gain / Math.max(1, cost)
+      const score = commit * gain / Math.max(1, cost)
       const cand  = { color: colorKey, upgradeType, cost, score, marginalGain: now > 0 ? gain / now : 0 }
       if (cost <= st.coins && (!bestAffordable || score > bestAffordable.score)) bestAffordable = cand
       if (!bestAny || score > bestAny.score) bestAny = cand
