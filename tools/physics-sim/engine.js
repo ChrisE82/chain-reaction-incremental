@@ -106,13 +106,20 @@ function emptyRoundStats() {
 // opts.fps  frame rate (main.js caps at 60 on desktop, 30 on touch devices)
 export function createRun(opts = {}) {
   const sim = {
-    opts: { fps: opts.fps ?? 60 },
+    // vw/vh: virtual arena size (main.js VIRTUAL_W/H). radiusMult scales ball
+    // expansion and tap radius. extraBalls adds free regular balls per color.
+    // These are experiment knobs; defaults match the current game.
+    opts: {
+      fps: opts.fps ?? 60,
+      vw: opts.vw ?? VIRTUAL_W, vh: opts.vh ?? VIRTUAL_H,
+      radiusMult: opts.radiusMult ?? 1, extraBalls: opts.extraBalls ?? 0,
+    },
     st: newRunState(opts.seed ?? 1),
     rng: 0,
     botRng: ((opts.seed ?? 1) ^ 0xA5A5A5A5) >>> 0,
     t: 0,
     balls: [], nextBallId: 1,
-    arenaScale: 1, arenaW: VIRTUAL_W, arenaH: VIRTUAL_H,
+    arenaScale: 1, arenaW: 0, arenaH: 0,
     tapCircles: [],
     chain: null,
     wasBoardActive: false,
@@ -127,9 +134,10 @@ export function createRun(opts = {}) {
     tapLog: [],       // { round, frame (since round start), x, y } or { refresh: true }
     frames: 0,
   }
+  for (const c of COLOR_ORDER) sim.st.colorBuckets[c].ballsOwned += sim.opts.extraBalls
   sim.arenaScale = getArenaScale(effectiveBallCount(sim.st))
-  sim.arenaW = VIRTUAL_W * sim.arenaScale
-  sim.arenaH = VIRTUAL_H * sim.arenaScale
+  sim.arenaW = sim.opts.vw * sim.arenaScale
+  sim.arenaH = sim.opts.vh * sim.arenaScale
   startRound(sim)
   return sim
 }
@@ -151,7 +159,7 @@ function ballStats(sim, colorKey, ballType) {
   const fx = relicFx(sim)
   const stats = statsFromBucket(resolvedBucket(sim.st, colorKey, fx))
   stats.speed     *= fx.speedMult
-  stats.maxRadius *= fx.radiusMult
+  stats.maxRadius *= fx.radiusMult * sim.opts.radiusMult
   stats.holdMs     = Math.round(stats.holdMs * fx.durationMult)
   if (ballType && ballType !== 'normal') {
     const def = SpecialBallDefs[ballType]
@@ -288,11 +296,11 @@ export function tap(sim, x, y) {
   }
   startChain(sim)
   const cs = clickStats(sim.st.clicks)
-  sim.tapCircles.push({ x, y, maxRadius: cs.tapRadius, curRadius: 0, holdMs: cs.tapDuration, state: 'expanding', expTimer: 0 })
+  sim.tapCircles.push({ x, y, maxRadius: cs.tapRadius * sim.opts.radiusMult, curRadius: 0, holdMs: cs.tapDuration, state: 'expanding', expTimer: 0 })
   return true
 }
 
-export function tapReach(sim) { return clickStats(sim.st.clicks).tapRadius }
+export function tapReach(sim) { return clickStats(sim.st.clicks).tapRadius * sim.opts.radiusMult }
 
 // doManualRefresh()
 export function canRefresh(sim) {
@@ -524,8 +532,8 @@ export function step(sim) {
 
   const target = getArenaScale(effectiveBallCount(sim.st))
   sim.arenaScale += (target - sim.arenaScale) * Math.min(1, dt * 0.004)
-  sim.arenaW = VIRTUAL_W * sim.arenaScale
-  sim.arenaH = VIRTUAL_H * sim.arenaScale
+  sim.arenaW = sim.opts.vw * sim.arenaScale
+  sim.arenaH = sim.opts.vh * sim.arenaScale
 
   const roundEnding = sim.st.round.clicksLeft <= 0
   const r = BALL_RADIUS

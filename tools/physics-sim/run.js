@@ -33,6 +33,8 @@ for (let i = 2; i < process.argv.length; i++) {
 const RUNS = +(args.runs ?? 12)
 const MAX_ROUNDS = +(args.maxRounds ?? 25)
 const FPS = +(args.fps ?? 60)
+// Experiment knobs (defaults = current game): --vw/--vh arena size, --radiusMult, --extraBalls
+const KNOBS = { vw: args.vw && +args.vw, vh: args.vh && +args.vh, radiusMult: args.radiusMult && +args.radiusMult, extraBalls: args.extraBalls && +args.extraBalls }
 const DEFAULT_BOTS = [
   'random/none/none',
   'greedy/quickbar/none',
@@ -43,11 +45,11 @@ const DEFAULT_BOTS = [
 ]
 const BOTS = args.bots ? String(args.bots).split(',') : DEFAULT_BOTS
 
-export function playRun(botSpec, seed, { maxRounds = MAX_ROUNDS, fps = FPS } = {}) {
+export function playRun(botSpec, seed, { maxRounds = MAX_ROUNDS, fps = FPS, knobs = KNOBS } = {}) {
   const [aimK, midK, storeK] = botSpec.split('/')
   const aim = AIMS[aimK], mid = MIDS[midK ?? 'none'], store = STORES[storeK ?? 'none']
   if (!aim || !mid || !store) throw new Error(`unknown bot ${botSpec}`)
-  const sim = createRun({ seed, fps })
+  const sim = createRun({ seed, fps, ...Object.fromEntries(Object.entries(knobs ?? {}).filter(([, v]) => v)) })
   const rounds = []
   while (sim.st.round.number <= maxRounds) {
     while (!sim.roundOver) {
