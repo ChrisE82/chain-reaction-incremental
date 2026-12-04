@@ -10,7 +10,7 @@ export function measure(N, L, { rounds = +R, valueLevel = 0, tapLevel = 0, aim =
   const aimF = AIMS[aim]
   const out = []
   for (let s = 0; s < rounds; s++) {
-    const sim = createRun({ seed: 5000 + s * 7919 + N * 31 + L, vw, vh })
+    const sim = createRun({ seed: 5000 + s * 7919 + N * 31 + L, vw, vh, constDensity: !!process.env.CONST_DENSITY })
     COLOR_ORDER.forEach((c, i) => {
       const b = sim.st.colorBuckets[c]
       b.ballsOwned = Math.floor(N / 6) + (i < N % 6 ? 1 : 0)
