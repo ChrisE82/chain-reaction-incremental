@@ -80,7 +80,7 @@ function holdScore(sim, b, idle) {
   }
   return n
 }
-export function makeSkilled({ scanMs = 6000, stepMs = 200 } = {}) {
+export function makeSkilled({ scanMs = 6000, stepMs = 200, colorW = null } = {}) {
   return function aimSkilled(sim) {
     waitUntilTappable(sim)
     if (!canTap(sim)) return
@@ -89,14 +89,17 @@ export function makeSkilled({ scanMs = 6000, stepMs = 200 } = {}) {
     const end = f.t + scanMs
     while (f.t <= end) {
       const idle = f.balls.filter(isTriggerable)
-      for (const b of idle) { const n = holdScore(f, b, idle); if (n > best.n) best = { n, t: f.t, id: b.id } }
+      for (const b of idle) { const raw = holdScore(f, b, idle), n = raw * (colorW ? colorW(sim, b.colorKey) : 1); if (n > best.n) best = { n, raw, t: f.t, id: b.id } }
       const stop = f.t + stepMs
       while (f.t < stop) step(f)
     }
-    if (best.n <= 1 && sim.balls.length >= 4 && canRefresh(sim)) { refresh(sim); return aimSkilled(sim) }
+    if ((best.raw ?? best.n) <= 1 && sim.balls.length >= 4 && canRefresh(sim)) { refresh(sim); return aimSkilled(sim) }
     while (sim.t < best.t) step(sim)
     const b = sim.balls.find(x => x.id === best.id)
     if (b) tap(sim, b.x, b.y); else tap(sim, sim.arenaW / 2, sim.arenaH / 2)
   }
 }
 AIMS.skilled = makeSkilled()
+
+// Skilled aim that prefers colors with deeper chains (for CHAIN.mode 'root').
+AIMS['skilled-depth'] = makeSkilled({ colorW: (sim, c) => 1 + 0.25 * (sim.st.colorBuckets[c].depth || 0) })
