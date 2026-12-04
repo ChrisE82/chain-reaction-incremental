@@ -102,8 +102,10 @@ export function drawParticles() {
 
 // ─── Floating coin label ──────────────────────────────────────────────────
 export function spawnCoinLabel(vx, vy, coins, chainIdx = 0) {
-  const sx = Math.round((vx / rs.currentArenaScale) * rs.gameScale + rs.gameOffsetX)
-  const sy = Math.round((vy / rs.currentArenaScale) * rs.gameScale + rs.gameOffsetY)
+  const [px, py] = rs.virtToScreen
+    ? rs.virtToScreen(vx / rs.currentArenaScale, vy / rs.currentArenaScale)
+    : [(vx / rs.currentArenaScale) * rs.gameScale + rs.gameOffsetX, (vy / rs.currentArenaScale) * rs.gameScale + rs.gameOffsetY]
+  const sx = Math.round(px), sy = Math.round(py)
   const el = document.createElement('div')
   el.className   = 'coin-float'
   el.textContent = `+${coins}`
@@ -113,12 +115,7 @@ export function spawnCoinLabel(vx, vy, coins, chainIdx = 0) {
   if (chainIdx > 0) {
     const scale = Math.min(1 + chainIdx * 0.10, 2.0)
     el.style.fontSize = `${scale}rem`
-    if (chainIdx >= 8) {
-      el.style.color      = '#ffffff'
-      el.style.textShadow = '0 0 12px rgba(255,255,255,0.95), 0 0 28px rgba(255,229,102,0.75)'
-    } else if (chainIdx >= 4) {
-      el.style.textShadow = '0 0 14px rgba(255,229,102,1.0), 0 0 28px rgba(255,229,102,0.60)'
-    }
+    if (chainIdx >= 8) el.classList.add('coin-float--hot')
   }
   document.body.appendChild(el)
   el.addEventListener('animationend', () => el.remove(), { once: true })
@@ -133,8 +130,8 @@ export function spawnChainBonusLabel(chainLen, mult, bonus) {
                   : ''
   el.className   = 'coin-float chain-float' + sizeClass
   el.textContent = `${chainLen} CHAIN  ×${fmtMult(mult)}  +${fmtBonus(bonus)}`
-  el.style.left  = `${Math.round(rs.W / 2)}px`
-  el.style.top   = `${Math.round(rs.H * 0.30)}px`
+  el.style.left  = `${Math.round(rs.boardCX ?? rs.W / 2)}px`
+  el.style.top   = `${Math.round((rs.boardCY ?? rs.H / 2) - (rs.H * 0.18))}px`
   document.body.appendChild(el)
   el.addEventListener('animationend', () => el.remove(), { once: true })
 }
@@ -143,8 +140,8 @@ export function spawnClearLabel(bonus) {
   const el = document.createElement('div')
   el.className   = 'coin-float clear-float'
   el.textContent = `CLEAR  ◆+${fmt(bonus)}`
-  el.style.left  = `${Math.round(rs.W / 2)}px`
-  el.style.top   = `${Math.round(rs.H * 0.57)}px`
+  el.style.left  = `${Math.round(rs.boardCX ?? rs.W / 2)}px`
+  el.style.top   = `${Math.round((rs.boardCY ?? rs.H / 2) + rs.H * 0.07)}px`
   document.body.appendChild(el)
   el.addEventListener('animationend', () => el.remove(), { once: true })
 }

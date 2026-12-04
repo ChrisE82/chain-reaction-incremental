@@ -11,51 +11,56 @@
 <!-- ── Canvas (fullscreen backdrop, z-index 0) ─────────────────── -->
 <canvas id="c"></canvas>
 
+<!-- Shared SVG paint (prism stroke for rare relics) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs><linearGradient id="rg-prism" x1="0" x2="1" y1="0" y2="1">
+    <stop offset="0" stop-color="#9900ff"/><stop offset=".25" stop-color="#00c8ff"/><stop offset=".5" stop-color="#39ff14"/>
+    <stop offset=".7" stop-color="#ffe500"/><stop offset=".85" stop-color="#ff6200"/><stop offset="1" stop-color="#ff3399"/>
+  </linearGradient></defs>
+</svg>
+
 <!-- HUD -->
-<header id="top-bar">
+<header id="top-bar" class="hud">
   <div class="hud-group hud-dim">
-    <div class="hud-stat"><span class="lbl">Round</span><span class="num" id="hud-round-num">1</span></div>
-    <div class="hud-stat"><span class="lbl">Taps</span><div class="pips" id="hud-taps"></div></div>
-    <button class="btn btn--ghost" id="btn-refresh" data-nav="true" aria-label="Refresh board">&#8635;<span class="w">Refresh</span><span class="n" id="hud-refreshes">3</span></button>
+    <div class="st"><span class="lbl">Round</span><span class="o" id="hud-round-num">1</span></div>
+    <div class="st"><span class="lbl">Taps</span><div class="pips" id="hud-taps"></div></div>
+    <button class="vb brk can" id="btn-refresh" data-nav="true" aria-label="Refresh board">&#8635;<span class="w">Refresh</span><span id="hud-refreshes">3</span></button>
   </div>
 
   <button class="quota" id="hud-coins-btn" aria-label="Coins and quota. Open stats" data-nav="true">
-    <span class="quota-row">
-      <span class="num cur" id="hud-coins">0</span>
-      <span class="quota-of">of <span class="num" id="hud-goal-max">0</span> quota</span>
-    </span>
-    <span class="meter"><i id="hud-meter"></i></span>
+    <span class="quota-row"><span class="o money" id="hud-coins">0</span><span class="of">/ <span id="hud-goal-max">0</span></span></span>
+    <span class="laser"><i id="hud-meter"></i></span>
   </button>
 
   <div class="hud-group hud-group--end hud-dim">
-    <div class="hud-stat hud-chain"><span class="lbl">Chain</span><span class="num" id="hud-chain">&#215;1</span></div>
-    <div class="seg" id="speed-seg" role="group" aria-label="Game speed">
-      <button data-speed="1" data-nav="true">1&#215;</button><button data-speed="2" data-nav="true">2&#215;</button><button data-speed="5" data-nav="true">5&#215;</button><button data-speed="10" data-nav="true">10&#215;</button>
+    <div class="st"><span class="lbl">Chain</span><span class="o ok" id="hud-chain">&#215;1</span></div>
+    <div class="speed" id="speed-seg" role="group" aria-label="Game speed">
+      <button class="vb" data-speed="1" data-nav="true">1&#215;</button><button class="vb" data-speed="2" data-nav="true">2&#215;</button><button class="vb" data-speed="5" data-nav="true">5&#215;</button><button class="vb" data-speed="10" data-nav="true">10&#215;</button>
     </div>
-    <button id="btn-game-speed" class="btn" aria-label="Game speed" data-nav="true">1&#215;</button>
-    <button id="btn-end-round" class="btn" aria-label="End round" data-nav="true"><span class="w">End round</span>&#8250;</button>
+    <button id="btn-game-speed" class="vb brk can" aria-label="Game speed" data-nav="true">1&#215;</button>
+    <button id="btn-end-round" class="vb brk" aria-label="End round" data-nav="true" disabled><span class="w">End round</span>&#8250;</button>
   </div>
 </header>
 
 <!-- Stats popover (click the quota) -->
-<div id="stats-mini" class="hidden">
+<div id="stats-mini" class="brk hidden">
   <div class="mini-grid">
-    <div><span class="lbl">Popped</span><span class="num" id="smt-popped">&#8211;</span></div>
-    <div><span class="lbl">Best chain</span><span class="num" id="smt-chain">&#8211;</span></div>
-    <div><span class="lbl">Best payout</span><span class="num" id="smt-payout">&#8211;</span></div>
-    <div><span class="lbl">Run earned</span><span class="num" id="smt-earned">&#8211;</span></div>
+    <div><span class="lbl">Popped</span><span class="v" id="smt-popped">&#8211;</span></div>
+    <div><span class="lbl">Best chain</span><span class="v ok" id="smt-chain">&#8211;</span></div>
+    <div><span class="lbl">Best payout</span><span class="v money-c" id="smt-payout">&#8211;</span></div>
+    <div><span class="lbl">Run earned</span><span class="v money-c" id="smt-earned">&#8211;</span></div>
   </div>
-  <button id="stats-full-btn" class="btn">Full stats &#8250;</button>
+  <button id="stats-full-btn" class="vb brk can">Full stats &#8250;</button>
 </div>
 
 <!-- Full stats -->
 <div id="stats-screen" class="hidden">
-  <div class="stats-box">
-    <header><h2>Stats</h2><button id="stats-screen-close" class="btn btn--icon btn--ghost" aria-label="Close">&#215;</button></header>
+  <div class="stats-box brk">
+    <header><h2 class="o">Stats</h2><button id="stats-screen-close" class="vb can" aria-label="Close">&#215;</button></header>
     <div class="tabs">
-      <button class="stats-tab active" data-tab="run">Run</button>
-      <button class="stats-tab" data-tab="alltime">All time</button>
-      <button class="stats-tab" data-tab="bycolor">By color</button>
+      <button class="stats-tab vb active" data-tab="run">Run</button>
+      <button class="stats-tab vb" data-tab="alltime">All time</button>
+      <button class="stats-tab vb" data-tab="bycolor">By color</button>
     </div>
     <div id="stats-tab-body"></div>
   </div>
@@ -65,23 +70,23 @@
 <div id="shop-scrim" class="hidden"></div>
 <aside id="shop-panel" aria-label="Upgrades">
   <div class="dock-head">
-    <h2>Upgrades</h2>
-    <span class="num cur" id="dock-coins">0</span>
-    <button id="shop-close" class="btn btn--icon btn--ghost" aria-label="Close upgrades">&#215;</button>
+    <h2 class="o">Upgrades</h2>
+    <span class="o money" id="dock-coins">0</span>
+    <button id="shop-close" class="vb can" aria-label="Close upgrades">&#215;</button>
   </div>
   <div id="shop-body"></div>
 </aside>
 
 <!-- Phone action bar -->
 <nav id="quick-buy-bar">
-  <button id="qb-ball" class="btn btn--pri" data-nav="true"><span class="orb" id="qb-ball-icon"></span>Buy <span id="qb-ball-label">&#8211;</span> <span class="cur" id="qb-ball-cost">&#8211;</span></button>
-  <button id="tb-upgrades-btn" class="btn" data-nav="true">Upgrades <span id="tb-upgrades-arrow">&#9650;</span></button>
+  <button id="qb-ball" class="vb brk" data-nav="true"><span class="orb" id="qb-ball-icon"></span>Buy <span id="qb-ball-label">&#8211;</span> <span class="money" id="qb-ball-cost">&#8211;</span></button>
+  <button id="tb-upgrades-btn" class="vb brk can" data-nav="true" style="--k:var(--mag)">Upgrades <span id="tb-upgrades-arrow">&#9650;</span></button>
 </nav>
 
 <!-- Round end -->
 <div id="round-end-overlay" class="overlay hidden">
-  <div class="modal reo-card">
-    <h2 id="reo-title">Round complete</h2>
+  <div class="modal brk reo-card">
+    <h2 class="o" id="reo-title">Round cleared</h2>
     <div id="reo-body"></div>
     <div class="actions" id="reo-actions"></div>
   </div>
@@ -89,25 +94,26 @@
 
 <!-- Boss reward -->
 <div id="boss-reward-overlay" class="overlay hidden">
-  <div class="modal reo-card reo-win">
-    <h2>Act complete</h2>
+  <div class="modal brk reo-card reo-win">
+    <h2 class="o">Act cleared</h2>
     <div id="boss-reward-body"></div>
-    <div class="actions"><button class="btn btn--pri btn--lg" id="boss-reward-continue">Open the shop &#8250;</button></div>
+    <div class="actions"><button class="vb brk can" id="boss-reward-continue" data-nav="true">Open shop &#8250;</button></div>
   </div>
 </div>
 
 <!-- Between-round store -->
 <div id="between-store" class="hidden">
-  <header class="store-head">
+  <div class="floor" aria-hidden="true"></div>
+  <header class="hud store-head">
     <div class="hud-group">
-      <div class="hud-stat"><span class="lbl" id="bstore-round">Round 1</span><span id="bstore-title" style="font-size:var(--t-l);font-weight:700;color:var(--ok)">Quota met</span></div>
+      <div class="st"><span class="lbl" id="bstore-round">Round 1</span><span class="o ok" id="bstore-title">Cleared</span></div>
     </div>
-    <div class="quota" style="cursor:default">
-      <span class="quota-row"><span class="quota-of">To spend</span><span class="num cur" id="bstore-coin-val">0</span></span>
+    <div class="quota quota--static">
+      <span class="quota-row"><span class="lbl">To spend</span><span class="o money" id="bstore-coin-val">0</span></span>
     </div>
     <div class="hud-group hud-group--end">
-      <div class="hud-stat"><span class="lbl">Next quota</span><span class="num cur" id="bstore-next-goal">0</span></div>
-      <button id="bstore-continue" class="btn btn--pri btn--lg" data-nav="true">Next round &#8250;</button>
+      <div class="st"><span class="lbl">Next quota</span><span class="o money sm" id="bstore-next-goal">0</span></div>
+      <button id="bstore-continue" class="vb brk can lg" data-nav="true">Next round &#8250;</button>
     </div>
   </header>
   <div class="store-main">
@@ -116,7 +122,7 @@
   </div>
 </div>
 
-<div id="tip" class="tip hidden"></div>
+<div id="tip" class="tip brk hidden"></div>
 
 <!-- ── Dev panel ────────────────────────────────────────────────── -->
 <div id="dev-panel" class="hidden">

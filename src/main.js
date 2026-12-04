@@ -16,7 +16,7 @@ import {
   devFreeColorUpgrade, devFreeUpgradeClick, devFreeUnlockNextBall,
   // ── Round/run system ──
   getRoundState, setRoundState, startNewRun, advanceRound,
-  getRoundGoal, isBossRound,
+  getRoundGoal, isBossRound, RoundConfig,
   // ── Store system ──
   getRelics, buyRelic, buySpecialBall, burnBall, getBurnCost,
   SpecialBallDefs, RelicDefs, StoreConfig,
@@ -36,9 +36,11 @@ import { fmt, fmtMult, fmtBonus } from './ui/fmt.js'
 import '@fontsource/chakra-petch/500.css'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
-import '@fontsource/orbitron/800.css'
+import '@fontsource/orbitron/500.css'
+import '@fontsource/orbitron/700.css'
+import '@fontsource/orbitron/900.css'
 import { renderUpgradeGrid, renderTapGrid, refreshAffordability, renderRelicStrip, hideTip,
-         relicParts, relicGlyph, rarityOf, colorName, STAT_LABEL } from './ui/shopGrid.js'
+         relicParts, relicSvg, rarityOf, colorName, STAT_LABEL, markSuggestion } from './ui/shopGrid.js'
 import { getAudio, playTrigger, playIntroBuildup, playRumble, playBirthPop } from './engine/audio.js'
 import { rs } from './engine/renderState.js'
 import {
@@ -158,15 +160,6 @@ let devFreeUpgradesEnabled = false
 let statsMiniOpen  = false
 let statsActiveTab = 'run'
 
-// ── Shop currency animation ──
-// Tracks the coin count the last time buildShop() rendered, so we can
-// detect purchases and trigger the bump/flash animation.
-let shopLastCoins = -1
-
-// ── Shop collapsed sections — persists while shop stays open ──
-// Keys: 'tap' | colorKey string
-const shopCollapsed = new Set()
-
 // ── Chain escalation ──────────────────────────────────────────────────────
 // Set to a positive value on each ball trigger; decays to 0 within a few frames.
 // Applied as a random world-space translate each frame for a physical "thump" feel.
@@ -224,7 +217,7 @@ function calcUnits() {
   const topH   = topBarEl.getBoundingClientRect().height
   const docked = isDocked()
   const botH   = !docked && qbBar ? qbBar.getBoundingClientRect().height : 0
-  const rightW = docked ? shopPanel.getBoundingClientRect().width : 0
+  const rightW = docked && !document.body.classList.contains('intro-active') ? shopPanel.getBoundingClientRect().width : 0
   document.documentElement.style.setProperty('--hud-top', topH + 'px')
   const pad    = Math.round(Math.min(W, H) * 0.012)
   const availW = Math.max(50, W - rightW - pad * 2)
@@ -934,7 +927,6 @@ const _TARGET_FRAME_MS = _isMobile ? 1000 / 30 : 1000 / 60
 // Per store slot, by round: legendary 0.04% in round 1, 2.6% round 8, 5.8% round 12,
 // 6% cap; rare 4% → 18% cap. Seeing a given Order AND Fusion by round 12 ≈ 15%.
 const RELIC_TIERS = ['legendary', 'rare', 'uncommon', 'common']
-const RELIC_TIER_COLOR = { common: '#9aa', uncommon: '#39ff14', rare: '#00c8ff', legendary: '#ff9900' }
 function relicTierOdds(round) {
   const legendary = Math.min(0.06, 0.0004 * round * round)
   const rare      = Math.min(0.18, 0.03 + 0.008 * round)
@@ -953,11 +945,14 @@ function setGameSpeed(v) {
   try { localStorage.setItem('cr_game_speed', String(v)) } catch (_) {}
   const btn = document.getElementById('btn-game-speed')
   if (btn) { btn.textContent = v + '×'; btn.classList.toggle('fast', v > 1) }
+  for (const b of document.querySelectorAll('#speed-seg [data-speed]')) b.classList.toggle('on', +b.dataset.speed === v)
 }
 document.getElementById('btn-game-speed')?.addEventListener('click', e => {
   e.stopPropagation()
   setGameSpeed(GAME_SPEEDS[(GAME_SPEEDS.indexOf(gameSpeed) + 1) % GAME_SPEEDS.length])
 })
+for (const b of document.querySelectorAll('#speed-seg [data-speed]'))
+  b.addEventListener('click', e => { e.stopPropagation(); setGameSpeed(+b.dataset.speed) })
 setGameSpeed(gameSpeed)
 function canFastForward() {
   return !currentChain && tapCircles.length === 0 && !balls.some(isExplosivelyActive)
@@ -1860,6 +1855,7 @@ function finishIntro() {
   tapCircles.length = 0
   refillInputLock   = 0
 
+  buildShop()
   updateHUD()
   updateRoundHUD()
 }
@@ -2226,15 +2222,13 @@ function findSuggestedColorUpgrade(st) {
   return bestAffordable ?? bestAny
 }
 
-// Spawns a small toast to the right of the quick-buy section.
+// Short confirmation toast, centred over the board.
 function spawnQbToast(text) {
-  const rect = (qbBar ?? shopPanel).getBoundingClientRect()
-  const el   = document.createElement('div')
+  const el = document.createElement('div')
   el.className   = 'qb-toast'
   el.textContent = text
-  // Position: right edge of panel, mid-height of quick-buy section
-  el.style.left  = `${Math.round(rect.right + 16)}px`
-  el.style.top   = `${Math.round(rect.top + rect.height / 2)}px`
+  el.style.left  = `${Math.round(gameOffsetX + boardScreenW / 2)}px`
+  el.style.top   = `${Math.round(gameOffsetY + boardScreenH * 0.12)}px`
   document.body.appendChild(el)
   el.addEventListener('animationend', () => el.remove(), { once: true })
 }
@@ -2249,86 +2243,86 @@ let _qbSugCoinCache = -1     // last coin value the cache was computed at
 function invalidateUpgradeSuggestion() { _qbSugCache = null }
 
 // Previous rendered state — skip style/text writes when value is unchanged.
-let _qbPrevBallColor  = ''
-let _qbPrevBallCost   = ''
-let _qbPrevBuyKey     = ''   // replaces prevBuyKey for the BUY button identity
-let _qbPrevBuyCost    = ''
+let _qbPrevBallColor = ''
+let _qbPrevBallCost  = ''
+let _qbPrevSugKey    = ''
+let _shopCoinsShown  = -1
 
-// Refreshes labels, costs, and disabled states on the quick-buy bar.
-// Called from updateHUD() every frame — writes to DOM only when values change.
+// The "buy next ball" button the player can see: in the dock on wide screens,
+// in the bottom action bar on phones. The first-ball cue points at it.
+function ballBuyTarget() {
+  return (isDocked() && shopBody.querySelector('.next-ball .vb')) || qbBallBtn
+}
+
+// ── Purchases (shared by the dock, the phone sheet and the between-round store) ──
+function buyNextBall() {
+  const colorKey = devFreeUpgradesEnabled ? devFreeUnlockNextBall() : tryPurchaseNextBall()
+  if (!colorKey) return null
+  addBallForColor(colorKey)
+  cancelFirstBallCue()
+  if (!devFreeUpgradesEnabled) { const st = getState(); onBallPurchased(st.totalBallsPurchased, balls.length, st.coins) }
+  invalidateUpgradeSuggestion()
+  spawnQbToast(`${colorName(colorKey)} ball added`)
+  return colorKey
+}
+
+function buyColorUpgrade(colorKey, type) {
+  const oldR = type === 'diameter' ? getDerivedBallStats(getState(), colorKey).maxRadius : 0
+  const ok   = devFreeUpgradesEnabled ? devFreeColorUpgrade(colorKey, type) : tryPurchaseColorUpgrade(colorKey, type)
+  if (!ok) return false
+  syncColorBalls(colorKey)
+  if (type === 'diameter') spawnRadiusGhost(colorKey, oldR)
+  if (!devFreeUpgradesEnabled) { const st = getState(); onColorUpgrade(colorKey, type, st.colorBuckets[colorKey]?.[type + 'Level'] ?? 0, balls.length, st.coins) }
+  invalidateUpgradeSuggestion()
+  return true
+}
+
+function buyTapUpgrade(stat) {
+  const ok = devFreeUpgradesEnabled ? devFreeUpgradeClick(stat) : tryUpgradeClick(stat)
+  if (ok && !devFreeUpgradesEnabled) { const st = getState(); onTapUpgrade(stat, st.clicks[stat + 'Level'] ?? 0, balls.length, st.coins) }
+  return ok
+}
+
+// Per-frame refresh of everything shop-related that depends on coins.
+// Writes to the DOM only when a value changed.
 function updateQuickBuy() {
   const st        = getState()
   const nextColor = getNextPurchaseColor(st)
   const ballCost  = nextBallCost(st)
+  const free      = devFreeUpgradesEnabled
 
-  // ── BALL button — only update when color or affordability changes ──
-  const ballHex      = COLOR_HEX[nextColor]
-  const ballCostText = devFreeUpgradesEnabled ? 'FREE' : `◆ ${fmt(ballCost)}`
-  if (ballHex !== _qbPrevBallColor) {
-    qbBallBtn.style.setProperty('--qb-color', ballHex)
-    qbBallIconEl.style.color  = ballHex
-    qbBallIconEl.style.filter = `drop-shadow(0 0 5px ${ballHex})`
-    qbBallLabelEl.textContent = nextColor.toUpperCase()
-    _qbPrevBallColor = ballHex
+  // Phone action bar: next ball button
+  const hex = COLOR_HEX[nextColor]
+  if (hex !== _qbPrevBallColor) {
+    qbBallIconEl.style.setProperty('--c', hex)
+    qbBallLabelEl.textContent = colorName(nextColor)
+    _qbPrevBallColor = hex
   }
-  if (ballCostText !== _qbPrevBallCost) {
-    qbBallCostEl.textContent = ballCostText
-    _qbPrevBallCost = ballCostText
-  }
-  qbBallBtn.disabled = !devFreeUpgradesEnabled && st.coins < ballCost
-  qbBallBtn.classList.toggle('qb-btn-cue-pulse',
-    st.totalBallsPurchased === 1 && st.coins >= ballCost && !st.firstBallCueShown)
+  const costText = free ? 'Free' : fmt(ballCost)
+  if (costText !== _qbPrevBallCost) { qbBallCostEl.textContent = costText; _qbPrevBallCost = costText }
+  const canBall = free || st.coins >= ballCost
+  qbBallBtn.disabled = !canBall
+  qbBallBtn.classList.toggle('can', canBall)
+  const cue = st.totalBallsPurchased === 1 && canBall && !st.firstBallCueShown
+  ballBuyTarget().classList.toggle('qb-btn-cue-pulse', cue)
 
-  // ── BUY button — recompute suggestion when coins dropped (purchase) or
-  //    when explicitly invalidated (end of chain, after bonuses land) ──
+  // Suggested upgrade: recompute after a purchase (coins dropped) or when invalidated.
   if (_qbSugCache === null || st.coins < _qbSugCoinCache) {
     _qbSugCache     = findSuggestedColorUpgrade(st)
     _qbSugCoinCache = st.coins
   }
-  const sug = _qbSugCache
-  if (sug) {
-    const sugKey     = `${sug.color}-${sug.upgradeType}`
-    const buyCostTxt = devFreeUpgradesEnabled ? 'FREE' : `◆ ${fmt(sug.cost)}`
-    if (sugKey !== _qbPrevBuyKey) {
-      // Target changed — animate the label and refresh all button styles
-      if (_qbPrevBuyKey !== '') {
-        qbBuyLabelEl.classList.remove('qb-target-changed')
-        void qbBuyLabelEl.offsetWidth   // force reflow to restart the animation
-        qbBuyLabelEl.classList.add('qb-target-changed')
-      }
-      _qbPrevBuyKey = sugKey
-      qbBuyBtn.style.setProperty('--qb-color', COLOR_HEX[sug.color])
-      qbBuyBallIconEl.style.color  = COLOR_HEX[sug.color]
-      qbBuyBallIconEl.style.filter = `drop-shadow(0 0 5px ${COLOR_HEX[sug.color]})`
-      const utColor = UPGRADE_TYPE_COLOR[sug.upgradeType] ?? 'rgba(255,255,255,0.75)'
-      qbBuyIconEl.textContent  = UPGRADE_TYPE_ICON[sug.upgradeType] ?? '⚡'
-      qbBuyIconEl.style.color  = utColor
-      qbBuyIconEl.style.filter = `drop-shadow(0 0 5px ${utColor})`
-      qbBuyLabelEl.textContent = (UPGRADE_TYPE_LABEL[sug.upgradeType] ?? 'BUY').toUpperCase()
-      _qbPrevBuyCost = ''   // force cost refresh on target change
-    }
-    if (buyCostTxt !== _qbPrevBuyCost) {
-      qbBuyCostEl.textContent = buyCostTxt
-      _qbPrevBuyCost = buyCostTxt
-    }
-    qbBuyBtn.disabled = !devFreeUpgradesEnabled && st.coins < sug.cost
-  } else if (_qbPrevBuyKey !== '') {
-    // No suggestion — reset to empty state once
-    _qbPrevBuyKey  = ''
-    _qbPrevBuyCost = ''
-    qbBuyBtn.style.setProperty('--qb-color', '#00c8ff')
-    qbBuyBallIconEl.style.color  = 'rgba(255,255,255,0.30)'
-    qbBuyBallIconEl.style.filter = 'none'
-    qbBuyIconEl.textContent  = '⚡'
-    qbBuyIconEl.style.color  = 'rgba(255,255,255,0.30)'
-    qbBuyIconEl.style.filter = 'none'
-    qbBuyLabelEl.textContent = 'BUY'
-    qbBuyCostEl.textContent  = '—'
-    qbBuyBtn.disabled = !devFreeUpgradesEnabled
+  const sugKey = _qbSugCache && (free || st.coins >= _qbSugCache.cost) ? `${_qbSugCache.color}-${_qbSugCache.upgradeType}` : ''
+  if (sugKey !== _qbPrevSugKey) {
+    markSuggestion(shopBody, sugKey ? _qbSugCache : null)
+    _qbPrevSugKey = sugKey
   }
 
-  // Update panel toggle button icon (no-op if element not in DOM)
-  // Update the top-bar upgrade toggle indicator
+  // Dock / sheet: wallet and which rings are lit
+  if (st.coins !== _shopCoinsShown) {
+    _shopCoinsShown = st.coins
+    dockCoinsEl.textContent = fmt(st.coins)
+    refreshAffordability(shopBody, free ? Infinity : st.coins)
+  }
   if (tbUpgradesBtn) tbUpgradesBtn.classList.toggle('panel-open-active', isShopOpen())
 }
 
@@ -2338,14 +2332,13 @@ function closeStatsMini() {
   if (!statsMiniOpen) return
   statsMiniOpen = false
   statsMini.classList.add('hidden')
-  hudExpandArrow.classList.remove('open')
 }
 
 function toggleStatsMini() {
   if (introMode) return
   statsMiniOpen = !statsMiniOpen
   statsMini.classList.toggle('hidden', !statsMiniOpen)
-  hudExpandArrow.classList.toggle('open', statsMiniOpen)
+  hudCoinsBtn.classList.toggle('open', statsMiniOpen)
   if (statsMiniOpen) {
     // Position the panel just below the unified HUD (height varies by device)
     statsMini.style.top = (hudEl.getBoundingClientRect().bottom + 4) + 'px'
@@ -2356,13 +2349,9 @@ function toggleStatsMini() {
 function updateStatsMini() {
   const cur = getState().stats.current
   smtPopped.textContent = fmt(cur.ballsPopped)
-  smtPopped.style.color = '#00c8ff'
   smtChain.textContent  = cur.biggestChain || '–'
-  smtChain.style.color  = cur.biggestChain ? '#39ff14' : 'rgba(255,255,255,0.65)'
   smtPayout.textContent = cur.bestChainPayout > 0 ? `◆${fmt(cur.bestChainPayout)}` : '–'
-  smtPayout.style.color = cur.bestChainPayout > 0 ? '#ffe500' : 'rgba(255,255,255,0.65)'
-  smtEarned.textContent = fmt(cur.totalEarned)
-  smtEarned.style.color = '#ffe500'
+  smtEarned.textContent = `◆${fmt(cur.totalEarned)}`
 }
 
 // ─── Full stats screen ────────────────────────────────────────────────────
@@ -2581,418 +2570,63 @@ function buildStatsByColorTab(st) {
 
 // ─── Shop UI ──────────────────────────────────────────────────────────────
 
-// Per-type icon and label for upgrade tiles in the reactor panel.
-const UPGRADE_TYPE_DEFS = [
-  { type: 'value',    icon: '✦', label: 'Value' },
-  { type: 'speed',    icon: '⚡', label: 'Speed' },
-  { type: 'diameter', icon: '◉', label: 'Size'  },
-  { type: 'duration', icon: '⏳', label: 'Hold'  },
-  // chainPower: prestige relic — appears in a separate prestige shop panel
-]
-
-// Compact square chip used in collapsed card view (icon + cost only).
-// Clicking it still buys the upgrade; stopPropagation prevents header toggle.
-function makeUpgChip(icon, utColor, bc, costText, canAfford, onClick) {
-  const chip = document.createElement('button')
-  chip.className = 'upg-chip' + (canAfford ? ' upg-chip--can' : '')
-  chip.disabled  = !canAfford
-  chip.style.setProperty('--bc', bc)
-  if (utColor) chip.style.setProperty('--ut-color', utColor)
-  const iconEl = document.createElement('span')
-  iconEl.className = 'upg-chip-icon'; iconEl.textContent = icon
-  const costEl = document.createElement('span')
-  costEl.className = 'upg-chip-cost'; costEl.textContent = costText
-  chip.appendChild(iconEl); chip.appendChild(costEl)
-  if (onClick) chip.addEventListener('click', e => { e.stopPropagation(); onClick() })
-  return chip
-}
+// ─── Upgrades dock / phone sheet ─────────────────────────────────────────
 
 function buildShop() {
+  hideTip()
   shopBody.innerHTML = ''
-  const st       = getState()
-  const progress = getColorOrderProgress(st)
+  const st   = getState()
+  const free = devFreeUpgradesEnabled
+  const coinsNow = () => getState().coins
+  const rebuild = () => { buildShop(); updateHUD() }
 
-  // -- Currency header
+  // Next ball
   {
-    const hdr = document.createElement('div')
-    hdr.className = 'reactor-header'
-
-    // Left: rainbow ball + total ball count
-    const totalBalls = COLOR_ORDER.reduce((n, ck) => n + (st.colorBuckets[ck]?.ballsOwned ?? 0), 0)
-    const ballPill = document.createElement('div')
-    ballPill.className = 'reactor-ball-pill'
-    const ballOrb = document.createElement('span')
-    ballOrb.className = 'reactor-ball-orb'
-    const ballVal = document.createElement('span')
-    ballVal.className = 'reactor-ball-val'
-    ballVal.textContent = totalBalls
-    ballPill.appendChild(ballOrb); ballPill.appendChild(ballVal)
-
-    // Centre: coin icon + coin amount (grouped so they hug together)
-    const coinPill = document.createElement('div')
-    coinPill.className = 'reactor-coin-pill'
-    const icon = document.createElement('span')
-    icon.className = 'reactor-coin-icon'; icon.textContent = '◆'
-    const val = document.createElement('span')
-    val.className = 'reactor-coin-val'; val.textContent = fmt(st.coins)
-    // Trigger bump animation when coins changed since last render
-    if (shopLastCoins >= 0 && st.coins !== shopLastCoins) {
-      const cls = st.coins > shopLastCoins ? 'cv-bump' : 'cv-flash'
-      val.classList.add(cls)
-      val.addEventListener('animationend', () => val.classList.remove(cls), { once: true })
-    }
-    shopLastCoins = st.coins
-    coinPill.appendChild(icon); coinPill.appendChild(val)
-
-    // Right: compact-mode toggle — collapses / expands all cards at once
-    const allKeys    = ['tap', ...COLOR_ORDER.filter(ck => {
-      const b = st.colorBuckets[ck]; return b && b.ballsOwned > 0
-    })]
-    const anyExpanded = allKeys.some(k => !shopCollapsed.has(k))
-    const compactBtn = document.createElement('button')
-    compactBtn.className   = 'shop-compact-btn'
-    compactBtn.textContent = anyExpanded ? '⊟' : '⊞'
-    compactBtn.title       = anyExpanded ? 'Collapse all' : 'Expand all'
-    compactBtn.addEventListener('click', () => {
-      if (anyExpanded) allKeys.forEach(k => shopCollapsed.add(k))
-      else             shopCollapsed.clear()
-      buildShop()
-    })
-
-    hdr.appendChild(ballPill); hdr.appendChild(coinPill); hdr.appendChild(compactBtn)
-    shopBody.appendChild(hdr)
+    const nextColor = getNextPurchaseColor(st)
+    const cost      = nextBallCost(st)
+    const row = document.createElement('div')
+    row.className = 'next-ball brk'
+    row.style.setProperty('--k', COLOR_HEX[nextColor])
+    row.innerHTML = `<span class="orb" style="--c:${COLOR_HEX[nextColor]}"></span>
+      <span class="t"><span class="lbl">Next ball</span><b>${colorName(nextColor)}</b></span>`
+    const btn = document.createElement('button')
+    btn.className = 'vb brk'
+    btn.dataset.cost = free ? 0 : cost
+    btn.setAttribute('data-nav', 'true')
+    btn.innerHTML = `Buy <span class="money">${free ? 'Free' : fmt(cost)}</span>`
+    attachArmedHold(btn, 'ball-buy', () => { if (buyNextBall()) rebuild() },
+      () => free || getState().coins >= nextBallCost(getState()))
+    row.appendChild(btn)
+    shopBody.appendChild(row)
   }
 
-  // -- Spectrum track (7 orbs)
-  {
-    const track = document.createElement('div')
-    track.className = 'spectrum-track'
-    for (let i = 0; i < COLOR_ORDER.length; i++) {
-      const ck  = COLOR_ORDER[i]
-      const orb = document.createElement('div')
-      orb.className = 'spec-orb'
-      if      (i < progress.position)  orb.classList.add('spec-orb--owned')
-      else if (i === progress.position) orb.classList.add('spec-orb--next')
-      else                              orb.classList.add('spec-orb--future')
-      orb.style.setProperty('--oc', COLOR_HEX[ck])
-      track.appendChild(orb)
-    }
-    shopBody.appendChild(track)
-  }
+  // Color × stat wires
+  if (_qbSugCache === null) { _qbSugCache = findSuggestedColorUpgrade(st); _qbSugCoinCache = st.coins }
+  const sug = _qbSugCache && (free || st.coins >= _qbSugCache.cost) ? _qbSugCache : null
+  _qbPrevSugKey = sug ? `${sug.color}-${sug.upgradeType}` : ''
+  renderUpgradeGrid(shopBody, {
+    st, getState, avail: coinsNow, free, suggestion: sug,
+    onBuy: (colorKey, type) => { if (buyColorUpgrade(colorKey, type)) rebuild() },
+  })
 
-  // -- Next ball card
-  {
-    const nextColor  = COLOR_ORDER[progress.position]
-    const ballCost   = nextBallCost(st)
-    const colorLabel = nextColor.charAt(0).toUpperCase() + nextColor.slice(1)
-    const canBuy     = devFreeUpgradesEnabled || st.coins >= ballCost
+  // Tap upgrades
+  renderTapGrid(shopBody, {
+    st, getState, avail: coinsNow, free,
+    onBuy: stat => { if (buyTapUpgrade(stat)) rebuild() },
+  })
 
-    const card = document.createElement('button')
-    card.className = 'next-ball-card'
-    card.disabled  = !canBuy
+  // Relics
+  const rh = document.createElement('div')
+  rh.className = 'lbl sec'
+  rh.textContent = 'Relics'
+  shopBody.appendChild(rh)
+  renderRelicStrip(shopBody, st.relics ?? [])
 
-    // Left zone: feature orb
-    const orbEl = document.createElement('div')
-    orbEl.className = 'nbc-orb'
-    orbEl.style.background = COLOR_HEX[nextColor]
-    orbEl.style.boxShadow  = `0 0 16px ${COLOR_HEX[nextColor]}, 0 0 32px ${COLOR_HEX[nextColor]}`
-
-    // Center zone: label + name + cost
-    const infoEl = document.createElement('div')
-    infoEl.className = 'nbc-info'
-    const lblEl = document.createElement('span')
-    lblEl.className = 'nbc-label'; lblEl.textContent = 'NEXT BALL'
-    const nameEl = document.createElement('span')
-    nameEl.className = 'nbc-name'
-    nameEl.textContent = colorLabel.toUpperCase()
-    nameEl.style.color = COLOR_HEX[nextColor]
-    const costTextEl = document.createElement('span')
-    costTextEl.className = 'nbc-cost-text'
-    costTextEl.textContent = devFreeUpgradesEnabled ? 'FREE' : `◆ ${fmt(ballCost)}`
-    infoEl.appendChild(lblEl); infoEl.appendChild(nameEl); infoEl.appendChild(costTextEl)
-
-    // Right zone: buy pill (visual only, pointer-events: none in CSS)
-    const buyPill = document.createElement('div')
-    buyPill.className = 'nbc-buy-pill'
-    buyPill.textContent = 'BUY'
-    buyPill.style.borderColor = canBuy ? `${COLOR_HEX[nextColor]}88` : 'rgba(255,255,255,0.10)'
-    buyPill.style.color = canBuy ? COLOR_HEX[nextColor] : 'rgba(255,255,255,0.22)'
-
-    card.appendChild(orbEl); card.appendChild(infoEl); card.appendChild(buyPill)
-    attachArmedHold(card, 'ball-buy',
-      () => {
-        const colorKey = devFreeUpgradesEnabled ? devFreeUnlockNextBall() : tryPurchaseNextBall()
-        if (colorKey) {
-          addBallForColor(colorKey)
-          cancelFirstBallCue()
-          if (!devFreeUpgradesEnabled) { const st = getState(); onBallPurchased(st.totalBallsPurchased, balls.length, st.coins) }
-          buildShop(); updateHUD()
-          spawnQbToast(`${colorKey.charAt(0).toUpperCase() + colorKey.slice(1)} ball unlocked!`)
-        }
-      },
-      () => devFreeUpgradesEnabled || getState().coins >= nextBallCost(getState())
-    )
-    shopBody.appendChild(card)
-  }
-
-  // -- Tap upgrades (radius + duration) — collapsible
-  {
-    const TAP_ROW_DEFS = [
-      { stat: 'radius',   icon: '◎', label: 'TAP RADIUS',   color: '#00c8ff' },
-      { stat: 'duration', icon: '⏳', label: 'TAP DURATION', color: '#fb923c' },
-    ]
-    const cardKey     = 'tap'
-    const isCollapsed = shopCollapsed.has(cardKey)
-    const bc          = 'rgb(66,212,255)'
-
-    const card = document.createElement('div')
-    card.className = 'bucket-card tap-card'
-    card.style.setProperty('--bc', bc)
-
-    const top = document.createElement('button')
-    top.className = 'bucket-card-top'
-    const orbEl = document.createElement('div')
-    orbEl.className = 'bucket-orb tap-orb'; orbEl.textContent = '✶'
-    const right = document.createElement('div')
-    right.className = 'bucket-top-right'
-    const nameEl = document.createElement('span')
-    nameEl.className = 'bucket-name tap-name'; nameEl.textContent = 'TAP'
-    right.appendChild(nameEl)
-    top.appendChild(orbEl); top.appendChild(right)
-    const chevron = document.createElement('span')
-    chevron.className = 'bucket-chevron'; chevron.textContent = isCollapsed ? '▸' : '▾'
-    top.appendChild(chevron)
-    top.addEventListener('click', () => {
-      shopCollapsed.has(cardKey) ? shopCollapsed.delete(cardKey) : shopCollapsed.add(cardKey)
-      buildShop()
-    })
-    card.appendChild(top)
-
-    if (!isCollapsed) {
-      const grid = document.createElement('div')
-      grid.className = 'bucket-upgrades'
-      for (const { stat, icon, label, color } of TAP_ROW_DEFS) {
-        const level     = st.clicks[stat + 'Level'] ?? 0
-        const cost      = tapUpgradeCost(stat, level)
-        const canAfford = devFreeUpgradesEnabled || st.coins >= cost
-        const row = document.createElement('button')
-        row.className = 'upg-row' + (canAfford ? ' upg-row--can' : '')
-        row.disabled  = !canAfford
-        const iconEl = document.createElement('span')
-        iconEl.className = 'upg-row-icon'; iconEl.textContent = icon
-        iconEl.style.setProperty('--ut-color', color)
-        const infoEl = document.createElement('span')
-        infoEl.className = 'upg-row-info'
-        const labelLine = document.createElement('span')
-        labelLine.className = 'upg-row-label-line'
-        const labelEl = document.createElement('span')
-        labelEl.className = 'upg-row-label'; labelEl.textContent = label
-        const lvEl = document.createElement('span')
-        lvEl.className = 'upg-row-lv'; lvEl.textContent = `Lv ${level}`
-        labelLine.appendChild(labelEl); labelLine.appendChild(lvEl)
-        infoEl.appendChild(labelLine)
-        const costEl = document.createElement('span')
-        costEl.className = 'upg-row-cost'
-        costEl.textContent = devFreeUpgradesEnabled ? 'FREE' : `◆ ${fmt(cost)}`
-        row.appendChild(iconEl); row.appendChild(infoEl); row.appendChild(costEl)
-        attachArmedHold(row, `tap-${stat}`,
-          () => {
-            const ok = devFreeUpgradesEnabled ? devFreeUpgradeClick(stat) : tryUpgradeClick(stat)
-            if (ok) {
-              if (!devFreeUpgradesEnabled) { const st = getState(); onTapUpgrade(stat, st.clicks[stat + 'Level'] ?? 0, balls.length, st.coins) }
-              buildShop(); updateHUD()
-            }
-          },
-          () => devFreeUpgradesEnabled ||
-            getState().coins >= tapUpgradeCost(stat, getState().clicks[stat + 'Level'] ?? 0)
-        )
-        grid.appendChild(row)
-      }
-      card.appendChild(grid)
-    } else {
-      const chips = document.createElement('div')
-      chips.className = 'bucket-collapsed-row'
-      for (const { stat, icon, color } of TAP_ROW_DEFS) {
-        const level     = st.clicks[stat + 'Level'] ?? 0
-        const cost      = tapUpgradeCost(stat, level)
-        const canAfford = devFreeUpgradesEnabled || st.coins >= cost
-        const tapChip = makeUpgChip(icon, color, bc,
-          devFreeUpgradesEnabled ? 'FREE' : `◆ ${fmt(cost)}`, canAfford, null)
-        attachArmedHold(tapChip, `tap-${stat}`,
-          () => {
-            const ok = devFreeUpgradesEnabled ? devFreeUpgradeClick(stat) : tryUpgradeClick(stat)
-            if (ok) {
-              if (!devFreeUpgradesEnabled) { const st = getState(); onTapUpgrade(stat, st.clicks[stat + 'Level'] ?? 0, balls.length, st.coins) }
-              buildShop(); updateHUD()
-            }
-          },
-          () => devFreeUpgradesEnabled ||
-            getState().coins >= tapUpgradeCost(stat, getState().clicks[stat + 'Level'] ?? 0)
-        )
-        chips.appendChild(tapChip)
-      }
-      card.appendChild(chips)
-    }
-    shopBody.appendChild(card)
-  }
-
-  // -- Color bucket cards
-  for (const colorKey of COLOR_ORDER) {
-    const bkt = st.colorBuckets[colorKey]
-    if (!bkt || bkt.ballsOwned === 0) continue
-
-    const cardKey     = colorKey
-    const isCollapsed = shopCollapsed.has(cardKey)
-    const bc          = COLOR_HEX[colorKey]
-
-    const card = document.createElement('div')
-    card.className = 'bucket-card'
-    card.style.setProperty('--bc', bc)
-
-    const top = document.createElement('button')
-    top.className = 'bucket-card-top'
-
-    const orbEl = document.createElement('div')
-    orbEl.className = 'bucket-orb'
-    orbEl.style.background = lighten(bc)
-    orbEl.style.border     = `2px solid ${bc}`
-    orbEl.style.boxShadow  = `0 0 10px ${bc}, 0 0 20px ${bc}`
-
-    const right = document.createElement('div')
-    right.className = 'bucket-top-right'
-
-    const nameEl = document.createElement('span')
-    nameEl.className   = 'bucket-name'
-    nameEl.textContent = colorKey.toUpperCase()
-
-    const pips = document.createElement('div')
-    pips.className = 'bucket-pips'
-    const pipCount = Math.min(bkt.ballsOwned, 9)
-    for (let i = 0; i < pipCount; i++) {
-      const pip = document.createElement('span')
-      pip.className = 'bucket-pip'
-      pip.style.background = bc
-      pip.style.boxShadow  = `0 0 4px ${bc}`
-      pips.appendChild(pip)
-    }
-    if (bkt.ballsOwned > 9) {
-      const more = document.createElement('span')
-      more.className = 'bucket-pip-more'
-      more.textContent = `+${bkt.ballsOwned - 9}`
-      pips.appendChild(more)
-    }
-
-    right.appendChild(nameEl); right.appendChild(pips)
-    top.appendChild(orbEl); top.appendChild(right)
-
-    const chevron = document.createElement('span')
-    chevron.className = 'bucket-chevron'; chevron.textContent = isCollapsed ? '▸' : '▾'
-    top.appendChild(chevron)
-
-    top.addEventListener('click', () => {
-      shopCollapsed.has(cardKey) ? shopCollapsed.delete(cardKey) : shopCollapsed.add(cardKey)
-      buildShop()
-    })
-
-    card.appendChild(top)
-
-    if (!isCollapsed) {
-      const grid = document.createElement('div')
-      grid.className = 'bucket-upgrades'
-
-      for (const { type, icon, label } of UPGRADE_TYPE_DEFS) {
-        const level     = bkt[type + 'Level'] ?? 0
-        const cost      = colorUpgradeCost(type, level, progress.cycle, colorKey)
-        const canAfford = devFreeUpgradesEnabled || st.coins >= cost
-
-        const row = document.createElement('button')
-        row.className = 'upg-row' + (canAfford ? ' upg-row--can' : '')
-        row.disabled  = !canAfford
-
-        const iconEl = document.createElement('span')
-        iconEl.className = 'upg-row-icon'; iconEl.textContent = icon
-        const typeColor = UPGRADE_TYPE_COLOR[type]
-        if (typeColor) iconEl.style.setProperty('--ut-color', typeColor)
-
-        const infoEl = document.createElement('span')
-        infoEl.className = 'upg-row-info'
-        const labelLine = document.createElement('span')
-        labelLine.className = 'upg-row-label-line'
-        const labelEl = document.createElement('span')
-        labelEl.className = 'upg-row-label'; labelEl.textContent = label.toUpperCase()
-        const lvEl = document.createElement('span')
-        lvEl.className = 'upg-row-lv'; lvEl.textContent = `Lv ${level}`
-        labelLine.appendChild(labelEl); labelLine.appendChild(lvEl)
-        infoEl.appendChild(labelLine)
-
-        const costEl = document.createElement('span')
-        costEl.className = 'upg-row-cost'
-        costEl.textContent = devFreeUpgradesEnabled ? 'FREE' : `◆ ${fmt(cost)}`
-
-        row.appendChild(iconEl); row.appendChild(infoEl); row.appendChild(costEl)
-
-        const upgKey = `${colorKey}-${type}`
-        attachArmedHold(row, upgKey,
-          () => {
-            const oldR = type === 'diameter' ? getDerivedBallStats(getState(), colorKey).maxRadius : 0
-            const ok   = devFreeUpgradesEnabled
-              ? devFreeColorUpgrade(colorKey, type)
-              : tryPurchaseColorUpgrade(colorKey, type)
-            if (ok) {
-              syncColorBalls(colorKey)
-              if (type === 'diameter') spawnRadiusGhost(colorKey, oldR)
-              if (!devFreeUpgradesEnabled) { const st = getState(); onColorUpgrade(colorKey, type, st.colorBuckets[colorKey]?.[type + 'Level'] ?? 0, balls.length, st.coins) }
-              buildShop(); updateHUD()
-            }
-          },
-          () => devFreeUpgradesEnabled ||
-            getState().coins >= colorUpgradeCost(type,
-              getState().colorBuckets[colorKey]?.[type + 'Level'] ?? 0,
-              progress.cycle, colorKey)
-        )
-        grid.appendChild(row)
-      }
-
-      card.appendChild(grid)
-    } else {
-      const chips = document.createElement('div')
-      chips.className = 'bucket-collapsed-row'
-      for (const { type, icon } of UPGRADE_TYPE_DEFS) {
-        const level     = bkt[type + 'Level'] ?? 0
-        const cost      = colorUpgradeCost(type, level, progress.cycle, colorKey)
-        const canAfford = devFreeUpgradesEnabled || st.coins >= cost
-        const utColor   = UPGRADE_TYPE_COLOR[type]
-        // Pass null for onClick — armedHold handles all purchase interactions
-        const chip = makeUpgChip(icon, utColor, bc,
-          devFreeUpgradesEnabled ? 'FREE' : `◆ ${fmt(cost)}`, canAfford, null)
-        const upgKey = `${colorKey}-${type}`
-        attachArmedHold(chip, upgKey,
-          () => {
-            const oldR = type === 'diameter' ? getDerivedBallStats(getState(), colorKey).maxRadius : 0
-            const ok   = devFreeUpgradesEnabled
-              ? devFreeColorUpgrade(colorKey, type)
-              : tryPurchaseColorUpgrade(colorKey, type)
-            if (ok) {
-              syncColorBalls(colorKey)
-              if (type === 'diameter') spawnRadiusGhost(colorKey, oldR)
-              if (!devFreeUpgradesEnabled) { const st = getState(); onColorUpgrade(colorKey, type, st.colorBuckets[colorKey]?.[type + 'Level'] ?? 0, balls.length, st.coins) }
-              buildShop(); updateHUD()
-            }
-          },
-          () => devFreeUpgradesEnabled ||
-            getState().coins >= colorUpgradeCost(type,
-              getState().colorBuckets[colorKey]?.[type + 'Level'] ?? 0,
-              progress.cycle, colorKey)
-        )
-        chips.appendChild(chip)
-      }
-      card.appendChild(chips)
-    }
-
-    shopBody.appendChild(card)
-  }
-
+  _shopCoinsShown = st.coins
+  dockCoinsEl.textContent = fmt(st.coins)
+  refreshAffordability(shopBody, free ? Infinity : st.coins)
 }
+
 // ─── Input ────────────────────────────────────────────────────────────────
 function screenToWorld(sx, sy) {
   // screen → virtual → world (virtual = world / arenaScale, so world = virtual * arenaScale)
@@ -3034,22 +2668,34 @@ canvas.addEventListener('pointerdown', e => {
 // ─── Shop / Dev panel events ──────────────────────────────────────────────
 
 // isShopOpen: true when the slide-over panel is visible.
-function isShopOpen() { return shopPanel.classList.contains('panel-open') }
+// Wide screens: the dock is always open. Phones: a sheet toggled from the action bar.
+function isShopOpen() { return isDocked() || shopPanel.classList.contains('panel-open') }
+
+function setSheetOpen(open) {
+  shopPanel.classList.toggle('panel-open', open)
+  shopScrim.classList.toggle('hidden', !open || isDocked())
+  if (tbUpgradesBtn) tbUpgradesBtn.classList.toggle('panel-open-active', open)
+}
 
 function toggleShop() {
-  if (introMode) return
+  if (introMode || isDocked()) return
   const opening = !shopPanel.classList.contains('panel-open')
-  shopPanel.classList.toggle('panel-open')
-  // Update the top-bar toggle button indicator
-  if (tbUpgradesBtn) tbUpgradesBtn.classList.toggle('panel-open-active', isShopOpen())
+  setSheetOpen(opening)
   if (opening) {
-    shopLastCoins = -1
     buildShop()
     closeStatsMini()
     statsScreen.classList.add('hidden')
+  } else {
+    cancelArmedHold(); hideTip()
   }
   updateQuickBuy()
 }
+
+_dockMQ.addEventListener?.('change', () => {
+  setSheetOpen(false)
+  calcUnits()
+  if (!introMode) buildShop()
+})
 
 // ─── Stats panel events ───────────────────────────────────────────────────
 
@@ -3064,59 +2710,15 @@ statsScreen.querySelectorAll('.stats-tab').forEach(tab => {
   })
 })
 
-shopClose.addEventListener('click', () => { toggleShop(); cancelArmedHold() })
+shopClose.addEventListener('click', () => toggleShop())
+shopScrim.addEventListener('click', () => toggleShop())
+shopPanel.addEventListener('pointerdown', e => e.stopPropagation())
 
-// Full-screen panel — no backdrop tap-to-close needed
-
-// ── Quick-buy bar ──────────────────────────────────────────────────────────
-
-// Prevent all qb touches/clicks from reaching the canvas pointerdown handler.
+// Phone action bar
 qbBar.addEventListener('pointerdown', e => e.stopPropagation())
-
-attachArmedHold(
-  qbBallBtn,
-  'qb-ball',
-  () => {
-    const colorKey = devFreeUpgradesEnabled ? devFreeUnlockNextBall() : tryPurchaseNextBall()
-    if (colorKey) {
-      addBallForColor(colorKey)
-      cancelFirstBallCue()
-      if (!devFreeUpgradesEnabled) { const st = getState(); onBallPurchased(st.totalBallsPurchased, balls.length, st.coins) }
-      updateHUD()
-      if (isShopOpen()) buildShop()
-      const n = colorKey.charAt(0).toUpperCase() + colorKey.slice(1)
-      spawnQbToast(`${n} ball unlocked!`)
-    }
-  },
-  () => devFreeUpgradesEnabled || getState().coins >= nextBallCost(getState())
-)
-
-attachArmedHold(
-  qbBuyBtn,
-  'qb-buy',
-  () => {
-    const up = findSuggestedColorUpgrade(getState())
-    if (!up) return
-    const oldR = up.upgradeType === 'diameter' ? getDerivedBallStats(getState(), up.color).maxRadius : 0
-    const ok = devFreeUpgradesEnabled
-      ? devFreeColorUpgrade(up.color, up.upgradeType)
-      : tryPurchaseColorUpgrade(up.color, up.upgradeType)
-    if (ok) {
-      syncColorBalls(up.color)
-      if (up.upgradeType === 'diameter') spawnRadiusGhost(up.color, oldR)
-      if (!devFreeUpgradesEnabled) { const st = getState(); onColorUpgrade(up.color, up.upgradeType, st.colorBuckets[up.color]?.[up.upgradeType + 'Level'] ?? 0, balls.length, st.coins) }
-      updateHUD()
-      if (isShopOpen()) buildShop()
-      spawnQbToast(`${COLOR_SHORT[up.color]} ${UPGRADE_TYPE_LABEL[up.upgradeType]} upgraded!`)
-    }
-  },
-  () => {
-    if (devFreeUpgradesEnabled) return true
-    const st = getState()
-    const up = findSuggestedColorUpgrade(st)
-    return !!up && st.coins >= up.cost
-  }
-)
+attachArmedHold(qbBallBtn, 'qb-ball',
+  () => { if (buyNextBall()) { updateHUD(); if (isShopOpen()) buildShop() } },
+  () => devFreeUpgradesEnabled || getState().coins >= nextBallCost(getState()))
 
 // (qb-store button removed — panel toggle is #shop-close)
 
@@ -3213,7 +2815,7 @@ devResetIntroBtn.addEventListener('click', () => {
   arenaH = gamePlayH * currentArenaScale
   for (let i = 0; i < INTRO_BALL_COUNT; i++) balls.push(makeIntroBall(i))
   document.body.classList.add('intro-active')
-  shopPanel.classList.add('hidden')
+  setSheetOpen(false)
   devPanel.classList.add('hidden')
   updateHUD()
 })
@@ -3357,30 +2959,31 @@ function updateRoundHUD() {
   const rd = getRoundState()
   const st = getState()
 
-  if (hudClicksEl    && rd.clicksLeft    !== _prevClicks)    {
-    hudClicksEl.textContent = rd.clicksLeft
-    hudClicksEl.classList.toggle('last-one', rd.clicksLeft === 1)
+  if (rd.clicksLeft !== _prevClicks) {
+    const total = Math.max(RoundConfig.clicksPerRound, rd.clicksLeft)
+    hudTapsEl.innerHTML = Array.from({ length: total }, (_, i) => `<i${i < rd.clicksLeft ? '' : ' class="used"'}></i>`).join('')
+    hudTapsEl.classList.toggle('last-one', rd.clicksLeft === 1)
+    hudTapsEl.setAttribute('aria-label', `${rd.clicksLeft} taps left`)
     _prevClicks = rd.clicksLeft
   }
-  if (hudRefreshesEl && rd.refreshesLeft !== _prevRefreshes) {
+  if (rd.refreshesLeft !== _prevRefreshes) {
     hudRefreshesEl.textContent = rd.refreshesLeft
-    hudRefreshesEl.classList.toggle('last-one', rd.refreshesLeft === 1)
+    btnRefresh.classList.toggle('last-one', rd.refreshesLeft === 1)
+    btnRefresh.disabled = rd.refreshesLeft <= 0
     _prevRefreshes = rd.refreshesLeft
   }
-  if (hudGoalMaxEl   && rd.goal          !== _prevGoal)      { hudGoalMaxEl.textContent   = fmt(rd.goal);     _prevGoal      = rd.goal }
-  if (hudRoundNumEl  && rd.number        !== _prevRoundNum)  { hudRoundNumEl.textContent  = rd.number;        _prevRoundNum  = rd.number }
+  if (rd.goal   !== _prevGoal)     { hudGoalMaxEl.textContent  = fmt(rd.goal); _prevGoal = rd.goal }
+  if (rd.number !== _prevRoundNum) { hudRoundNumEl.textContent = rd.number;    _prevRoundNum = rd.number }
 
   const goalMet = st.coins >= rd.goal
   if (goalMet !== _prevGoalMet) {
-    hudCoins?.classList.toggle('goal-met', goalMet)
-    btnEndRound?.classList.toggle('goal-met', goalMet)
-    if (btnEndRound) btnEndRound.textContent = goalMet ? 'End ›' : ''
+    hudCoinsBtn.classList.toggle('goal-met', goalMet)
+    btnEndRound.classList.toggle('goal-met', goalMet)
+    btnEndRound.disabled = !goalMet
     _prevGoalMet = goalMet
   }
-
-  // Dim refresh button only when state actually changed
-  const noRefreshes = rd.refreshesLeft <= 0
-  btnRefresh?.classList.toggle('disabled', noRefreshes)
+  const pct = rd.goal > 0 ? Math.min(100, st.coins / rd.goal * 100) : 0
+  hudMeter.style.width = pct.toFixed(1) + '%'
 }
 
 function doManualRefresh() {
@@ -3500,227 +3103,231 @@ function buildBetweenStore() {
   const purchasedRelics = new Set()  // index-based for stackables
 
   // ── Render the store ──────────────────────────────────────────────────
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
+  const RARITY_K = { common: 'var(--steel)', uncommon: 'var(--white)', rare: '#b44dff', legendary: 'var(--gold)' }
+
+  function offerCard({ k, art, name, sub, up, down, cost, spendable, status, onBuy }) {
+    const card = document.createElement('div')
+    card.className = 'card brk' + (status ? ' sold' : '')
+    card.style.setProperty('--k', k)
+    const can = !status && spendable >= cost
+    card.innerHTML = `<div class="art">${art}</div><div class="nm">${esc(name)}</div><div class="sub">${sub}</div>
+      <div class="ds">${up ? `<span class="up">${esc(up)}</span>` : ''}${down ? `<span class="dn">${esc(down)}</span>` : ''}</div>
+      <div class="foot"><span class="num money">${fmt(cost)}</span></div>`
+    const btn = document.createElement('button')
+    btn.className = 'vb brk' + (can ? ' can' : '')
+    btn.disabled = !can
+    btn.setAttribute('data-nav', 'true')
+    btn.textContent = status ?? (can ? 'Buy' : 'Need ◆' + fmt(cost - spendable))
+    if (can) btn.addEventListener('click', onBuy)
+    card.querySelector('.foot').appendChild(btn)
+    return card
+  }
+
   function renderStore() {
-    const coins     = getState().coins
+    hideTip()
     const goalAmt   = getRoundState().goal
-    const spendable = Math.max(0, coins - goalAmt)
-    if (bstoreCoinVal) bstoreCoinVal.textContent = fmt(spendable)
-    if (!bstoreGrid) return
+    const spendable = Math.max(0, getState().coins - goalAmt)
+    bstoreCoinVal.textContent = fmt(spendable)
     bstoreGrid.innerHTML = ''
 
-    // ── Ball offer rows ──────────────────────────────────────────────
+    const cards = document.createElement('div')
+    cards.className = 'cards'
+
+    // Special balls
     ballOffers.forEach((offer, idx) => {
       const { colorKey, ballType } = offer
-      const def     = SpecialBallDefs[ballType]
-      const hex     = COLOR_HEX[colorKey]
-      const isSold  = purchasedBalls.has(idx)
-      const cost    = v2SpecialCost(def)
-      const canAfford = spendable >= cost
-
-      const parts = []
-      if (def.speedMult)    parts.push(`Speed ×${def.speedMult}`)
-      if (def.radiusMult)   parts.push(`Radius ×${def.radiusMult}`)
-      if (def.durationMult) parts.push(`Hold ×${def.durationMult}`)
-      if (def.growMs)       parts.push(`Grow ${def.growMs}ms`)
-      if (def.drift)        parts.push('Keeps moving when triggered')
-
-      const row = document.createElement('div')
-      row.className = 'bs-row bs-row-ball' + (isSold ? ' bs-sold' : '')
-      row.style.setProperty('--bs-accent', hex + '55')
-
-      row.innerHTML = `
-        <span class="bs-icon" style="color:${def.glowColor}">${def.icon}</span>
-        <span class="bs-swatch" style="background:${hex};box-shadow:0 0 6px ${hex}"></span>
-        <div class="bs-body">
-          <span class="bs-name">${def.name.toUpperCase()} · ${colorKey.toUpperCase()}</span>
-          <span class="bs-desc">${parts.join(' · ')}</span>
-        </div>
-        <span class="bs-cost">◆ ${fmt(cost)}</span>
-        <button class="bs-btn" ${isSold || !canAfford ? 'disabled' : ''}>
-          ${isSold ? 'PURCHASED' : canAfford ? 'BUY' : 'NEED ◆' + fmt(cost - spendable)}
-        </button>`
-
-      if (!isSold) {
-        row.querySelector('button').addEventListener('click', () => {
-          if (buySpecialBall(colorKey, ballType, cost)) {
-            purchasedBalls.add(idx); _relicFx = null; renderStore()
-          }
-        })
-      }
-      bstoreGrid.appendChild(row)
+      const def  = SpecialBallDefs[ballType]
+      const hex  = COLOR_HEX[colorKey]
+      const up = [], down = []
+      const stat = (label, m) => { if (m == null || m === 1) return; (m > 1 ? up : down).push(`${label} ×${m}`) }
+      stat('Size', def.radiusMult); stat('Hold', def.durationMult); stat('Speed', def.speedMult)
+      if (def.growMs) up.push(`pops open in ${def.growMs} ms`)
+      if (def.drift)  up.push('keeps moving after it pops')
+      cards.appendChild(offerCard({
+        k: hex,
+        art: `<span class="orb orb--big" style="--c:${hex}"></span><span class="art-icon">${esc(def.icon)}</span>`,
+        name: def.name,
+        sub: `<span class="lbl" style="color:${hex}">${colorName(colorKey)}</span>`,
+        up: up.join(' · '), down: down.join(' · '),
+        cost: v2SpecialCost(def), spendable,
+        status: purchasedBalls.has(idx) ? 'Bought' : null,
+        onBuy: () => { if (buySpecialBall(colorKey, ballType, v2SpecialCost(def))) { purchasedBalls.add(idx); _relicFx = null; renderStore() } },
+      }))
     })
 
-    // ── Relic offer rows ─────────────────────────────────────────────
+    // Relics
     relicOffers.forEach((relic, idx) => {
-      const isSold    = purchasedRelics.has(idx)
-      const cost      = v2RelicCost(relic)
-      const canAfford = spendable >= cost
-      const stackCount = (getState().relics ?? []).filter(r => r === relic.id).length
-      const atMax     = !!(relic.maxStack && stackCount >= relic.maxStack)
-
-      const desc = relic.desc ?? ''
-
-      const row = document.createElement('div')
-      row.className = 'bs-row bs-row-relic' + (isSold || atMax ? ' bs-sold' : '')
-
-      row.innerHTML = `
-        <span class="bs-icon" style="color:#ffe500">&#11042;</span>
-        <div class="bs-body">
-          <span class="bs-name">${relic.name.toUpperCase()}</span>
-          <span class="bs-rarity" style="color:${RELIC_TIER_COLOR[relic.rarity ?? 'common']}">${(relic.rarity ?? 'common').toUpperCase()}</span>
-          ${stackCount > 0 ? `<span class="bs-stack">OWNED: ${stackCount}${relic.maxStack ? ' / ' + relic.maxStack : ''}</span>` : ''}
-          <span class="bs-desc">${desc}</span>
-        </div>
-        <span class="bs-cost">◆ ${fmt(cost)}</span>
-        <button class="bs-btn" ${isSold || atMax || !canAfford ? 'disabled' : ''}>
-          ${isSold ? 'PURCHASED' : atMax ? 'MAX' : canAfford ? 'BUY' : 'NEED ◆' + fmt(cost - spendable)}
-        </button>`
-
-      if (!isSold && !atMax) {
-        row.querySelector('button').addEventListener('click', () => {
-          if (buyRelic(relic.id, cost)) {
-            purchasedRelics.add(idx); _relicFx = null; renderStore()
-          }
-        })
-      }
-      bstoreGrid.appendChild(row)
+      const r = rarityOf(relic)
+      const stackCount = (getState().relics ?? []).filter(x => x === relic.id).length
+      const atMax = !!(relic.maxStack && stackCount >= relic.maxStack)
+      const { up, down } = relicParts(relic.desc)
+      cards.appendChild(offerCard({
+        k: RARITY_K[r],
+        art: `<span class="spin3d">${relicSvg(relic, 96)}</span>`,
+        name: relic.name,
+        sub: `<span class="rar ${r}">[ ${r} ]</span>${stackCount > 0 ? ` <span class="lbl">owned ${stackCount}${relic.maxStack ? '/' + relic.maxStack : ''}</span>` : ''}`,
+        up, down,
+        cost: v2RelicCost(relic), spendable,
+        status: purchasedRelics.has(idx) ? 'Bought' : atMax ? 'Max' : null,
+        onBuy: () => { if (buyRelic(relic.id, v2RelicCost(relic))) { purchasedRelics.add(idx); _relicFx = null; renderStore() } },
+      }))
     })
+    bstoreGrid.appendChild(cards)
 
-    // ── Burn row ─────────────────────────────────────────────────────
+    // Burn a ball
     {
       const burnCost      = getBurnCost()
       const canAffordBurn = spendable >= burnCost
-
-      const burnTargets = []
+      const targets = []
       for (const colorKey of COLOR_ORDER) {
         const bkt = getState().colorBuckets[colorKey] ?? {}
-        if ((bkt.ballsOwned ?? 0) > 0)
-          burnTargets.push({ colorKey, ballType: null })
-        for (const bt of (bkt.specialBalls ?? []))
-          burnTargets.push({ colorKey, ballType: bt })
+        if ((bkt.ballsOwned ?? 0) > 0) targets.push({ colorKey, ballType: null })
+        for (const bt of (bkt.specialBalls ?? [])) targets.push({ colorKey, ballType: bt })
       }
-
-      let selectedBurnIdx = -1
-
-      const targetsHtml = burnTargets.map((t, i) => {
-        const hex  = COLOR_HEX[t.colorKey]
-        const icon = t.ballType ? (SpecialBallDefs[t.ballType]?.icon ?? '') : '◆'
-        const name = t.ballType
-          ? `${t.colorKey.charAt(0).toUpperCase() + t.colorKey.slice(1)} ${SpecialBallDefs[t.ballType]?.name ?? t.ballType}`
-          : t.colorKey.charAt(0).toUpperCase() + t.colorKey.slice(1)
-        return `<button class="bs-burn-target" data-burn-idx="${i}" style="border-color:${hex};color:${hex}">${icon} ${name.toUpperCase()}</button>`
-      }).join('')
-
       const row = document.createElement('div')
-      row.className = 'bs-row bs-row-burn'
-      row.innerHTML = `
-        <span class="bs-icon" style="color:#ff4f6a">&#128293;</span>
-        <div class="bs-body">
-          <span class="bs-name">BURN A BALL</span>
-          <span class="bs-desc">Remove one ball — tighter roster, more consistent chains</span>
-          <div class="bs-burn-targets">${targetsHtml}</div>
-        </div>
-        <span class="bs-cost">◆ ${fmt(burnCost)}</span>
-        <button class="bs-btn" id="bstore-burn-confirm" disabled>SELECT TARGET</button>`
-
-      row.querySelectorAll('.bs-burn-target').forEach(btn => {
-        btn.addEventListener('click', () => {
-          row.querySelectorAll('.bs-burn-target').forEach(b => b.classList.remove('selected'))
-          btn.classList.add('selected')
-          selectedBurnIdx = parseInt(btn.dataset.burnIdx, 10)
-          const confirm = row.querySelector('#bstore-burn-confirm')
+      row.className = 'burn brk'
+      row.style.setProperty('--k', 'var(--bad)')
+      row.innerHTML = `<div class="what"><b class="o">Burn a ball</b><span>Remove one. The next ball gets cheaper.</span></div><div class="targets"></div>`
+      const tWrap = row.querySelector('.targets')
+      const confirm = document.createElement('button')
+      confirm.className = 'vb brk danger'
+      confirm.disabled = true
+      confirm.setAttribute('data-nav', 'true')
+      confirm.innerHTML = `Pick a ball <span class="money">${fmt(burnCost)}</span>`
+      let sel = -1
+      targets.forEach((t, i) => {
+        const b = document.createElement('button')
+        b.className = 'tg'
+        b.setAttribute('data-nav', 'true')
+        const special = t.ballType ? ` ${esc(SpecialBallDefs[t.ballType]?.icon ?? '')} ${esc(SpecialBallDefs[t.ballType]?.name ?? t.ballType)}` : ''
+        b.innerHTML = `<span class="orb" style="--c:${COLOR_HEX[t.colorKey]}"></span>${colorName(t.colorKey)}${special}`
+        b.addEventListener('click', () => {
+          tWrap.querySelectorAll('.tg').forEach(x => x.classList.remove('selected', 'brk'))
+          b.classList.add('selected', 'brk')
+          sel = i
           confirm.disabled = !canAffordBurn
-          confirm.textContent = canAffordBurn ? `BURN ◆${fmt(burnCost)}` : `NEED ◆${fmt(burnCost - spendable)}`
+          confirm.classList.toggle('can', canAffordBurn)
+          confirm.innerHTML = canAffordBurn
+            ? `Burn ${colorName(t.colorKey)}${special} <span class="money">${fmt(burnCost)}</span>`
+            : `Need <span class="money">${fmt(burnCost - spendable)}</span>`
         })
+        tWrap.appendChild(b)
       })
-
-      row.querySelector('#bstore-burn-confirm').addEventListener('click', () => {
-        if (selectedBurnIdx < 0) return
-        const { colorKey, ballType } = burnTargets[selectedBurnIdx]
+      confirm.addEventListener('click', () => {
+        if (sel < 0) return
+        const { colorKey, ballType } = targets[sel]
         if (burnBall(colorKey, ballType)) { _relicFx = null; renderStore() }
       })
-
+      row.appendChild(confirm)
       bstoreGrid.appendChild(row)
     }
+
+    // Your build: same wires as in the round; spending here comes out of "to spend".
+    bstoreBuild.innerHTML = ''
+    const st = getState()
+    const nBalls = COLOR_ORDER.reduce((n, c) => n + (st.colorBuckets[c]?.ballsOwned ?? 0) + (st.colorBuckets[c]?.specialBalls?.length ?? 0), 0)
+    const head = document.createElement('div')
+    head.className = 'dock-head'
+    head.innerHTML = `<h2 class="o">Your build</h2><span class="lbl">${nBalls} balls</span>`
+    bstoreBuild.appendChild(head)
+    const avail = () => Math.max(0, getState().coins - goalAmt)
+    renderUpgradeGrid(bstoreBuild, {
+      st, getState, avail, free: devFreeUpgradesEnabled, keyPrefix: 'store-',
+      onBuy: (colorKey, type) => { if (avail() >= colorUpgradeCost(type, getState().colorBuckets[colorKey]?.[type + 'Level'] ?? 0, getColorOrderProgress(getState()).cycle, colorKey) && buyColorUpgrade(colorKey, type)) renderStore() },
+    })
+    renderTapGrid(bstoreBuild, {
+      st, getState, avail, free: devFreeUpgradesEnabled, keyPrefix: 'store-',
+      onBuy: stat => { if (avail() >= tapUpgradeCost(stat, getState().clicks[stat + 'Level'] ?? 0) && buyTapUpgrade(stat)) renderStore() },
+    })
+    const rl = document.createElement('div')
+    rl.className = 'lbl sec'
+    rl.textContent = 'Relics'
+    bstoreBuild.appendChild(rl)
+    renderRelicStrip(bstoreBuild, st.relics ?? [])
   }
 
   renderStore()
+}
+
+function openBetweenStore(rd, title) {
+  const goalAmt = rd.goal
+  bstoreTitle.textContent = title
+  bstoreRoundEl.textContent = rd.isBoss ? `Act ${rd.actNumber}` : `Round ${rd.number}`
+  bstoreNextGoalEl.textContent = fmt(getRoundGoal(rd.number + 1))
+  bstoreContinue.innerHTML = `Start round ${rd.number + 1} &#8250;`
+  setSheetOpen(false)
+  betweenStore.classList.remove('hidden')
+  setOverlayZone(betweenStore)
+  buildBetweenStore()
+  bstoreContinue.onclick = () => {
+    hideTip()
+    betweenStore.classList.add('hidden')
+    setOverlayZone(null)
+    advanceRound(Math.max(0, getState().coins - goalAmt))
+    startRound()
+  }
+}
+
+function showRoundModal({ title, kind, rows, button, onClick }) {
+  const card = roundEndOverlay.querySelector('.reo-card')
+  card.classList.toggle('reo-fail', kind === 'fail')
+  card.classList.toggle('reo-win', kind !== 'fail')
+  reoTitle.textContent = title
+  reoBody.innerHTML = `<div class="ledger">${rows.map(([label, value, cls]) =>
+    `<span class="lbl">${label}</span><span class="dots"></span><span class="${cls}">${value}</span>`).join('')}</div>`
+  reoActions.innerHTML = ''
+  const btn = document.createElement('button')
+  btn.className = 'vb brk can'
+  btn.setAttribute('data-nav', 'true')
+  btn.innerHTML = button
+  btn.onclick = onClick
+  reoActions.appendChild(btn)
+  roundEndOverlay.classList.remove('hidden')
+  setOverlayZone(roundEndOverlay)
 }
 
 function endRound() {
   const st = getState()
   const rd = getRoundState()
   const passed = st.coins >= rd.goal
+  setSheetOpen(false)
+  hideTip()
   if (passed) {
     const carried = st.coins - rd.goal
     if (rd.isBoss) {
-      // Boss: show reward screen, then store, then next round
-      bossRewardBody.textContent = `Act ${rd.actNumber} complete! You carried ◆${fmt(carried)} into the store.`
+      bossRewardBody.innerHTML = `<div class="ledger"><span class="lbl">To spend</span><span class="dots"></span><span class="num money">${fmt(carried)}</span></div>`
       bossRewardOverlay.classList.remove('hidden')
       setOverlayZone(bossRewardOverlay)
       bossRewardContinue.onclick = () => {
         bossRewardOverlay.classList.add('hidden')
-        bstoreTitle.textContent = '★ Act Store'
-        betweenStore.classList.remove('hidden')
-        setOverlayZone(betweenStore)
-        buildBetweenStore()
-        const goalAmt = rd.goal
-        bstoreContinue.onclick = () => {
-          betweenStore.classList.add('hidden')
-          setOverlayZone(null)
-          advanceRound(Math.max(0, getState().coins - goalAmt))
-          startRound()
-        }
+        openBetweenStore(rd, 'Act cleared')
       }
     } else {
-      // Regular round: round-end card → store → next round
-      reoTitle.textContent = `Round ${rd.number} Complete`
-      reoBody.innerHTML = `<strong>◆ ${fmt(st.coins)}</strong> earned<br>
-Goal paid: ◆ ${fmt(rd.goal)}<br>
-Carried forward: <strong>◆ ${fmt(carried)}</strong>`
-      reoActions.innerHTML = ''
-      const storeBtn = document.createElement('button')
-      storeBtn.className = 'reo-btn reo-btn-primary'
-      storeBtn.textContent = 'Enter Store ›'
-      const goalAmt = rd.goal
-      storeBtn.onclick = () => {
-        roundEndOverlay.classList.add('hidden')
-        bstoreTitle.textContent = '★ Run Store'
-        betweenStore.classList.remove('hidden')
-        setOverlayZone(betweenStore)
-        buildBetweenStore()
-        bstoreContinue.onclick = () => {
-          betweenStore.classList.add('hidden')
-          setOverlayZone(null)
-          advanceRound(Math.max(0, getState().coins - goalAmt))
-          startRound()
-        }
-      }
-      reoActions.appendChild(storeBtn)
-      roundEndOverlay.classList.remove('hidden')
-      setOverlayZone(roundEndOverlay)
+      showRoundModal({
+        title: `Round ${rd.number} cleared`, kind: 'win',
+        rows: [
+          ['Earned',     fmt(st.coins),        'v money'],
+          ['Quota paid', '−' + fmt(rd.goal),   'v bad'],
+          ['To spend',   fmt(carried),         'num money big'],
+        ],
+        button: 'Open shop &#8250;',
+        onClick: () => { roundEndOverlay.classList.add('hidden'); openBetweenStore(rd, 'Cleared') },
+      })
     }
   } else {
-    // Failed run
     setRoundState({ runOver: true })
-    roundEndOverlay.querySelector('.reo-card')?.classList.remove('reo-fail')
-    roundEndOverlay.querySelector('.reo-card')?.classList.add('reo-fail')
-    reoTitle.textContent = 'Run Over'
-    reoBody.innerHTML = `Needed <strong>◆ ${fmt(rd.goal)}</strong><br>
-You had <strong>◆ ${fmt(st.coins)}</strong><br>
-Short by ◆ ${fmt(rd.goal - st.coins)}`
-    reoActions.innerHTML = ''
-    const newRunBtn = document.createElement('button')
-    newRunBtn.className = 'reo-btn reo-btn-primary'
-    newRunBtn.textContent = '▶ New Run'
-    newRunBtn.onclick = () => {
-      roundEndOverlay.querySelector('.reo-card')?.classList.remove('reo-fail')
-      roundEndOverlay.classList.add('hidden')
-      startNewRun()
-      startRound()
-    }
-    reoActions.appendChild(newRunBtn)
-    roundEndOverlay.classList.remove('hidden')
+    showRoundModal({
+      title: 'Run over', kind: 'fail',
+      rows: [
+        ['Quota',    fmt(rd.goal),            'v money'],
+        ['You had',  fmt(st.coins),           'v money'],
+        ['Short by', fmt(rd.goal - st.coins), 'v bad'],
+        ['Reached',  `Round ${rd.number}`,    'v'],
+      ],
+      button: '&#9654; New run',
+      onClick: () => { roundEndOverlay.classList.add('hidden'); setOverlayZone(null); startNewRun(); startRound() },
+    })
   }
 }
 
@@ -3734,10 +3341,8 @@ function startRound() {
   // Also invalidate the cached goalMet value so updateRoundHUD() re-evaluates
   // on the first frame of the new round (coins start at 0 or carry-over, never
   // already >= goal, so the button stays hidden on a normal round start).
-  if (btnEndRound) {
-    btnEndRound.classList.remove('goal-met')
-    btnEndRound.textContent = ''
-  }
+  btnEndRound.classList.remove('goal-met')
+  btnEndRound.disabled = true
   _prevGoalMet = null
 
   // Reset in-memory round counters
@@ -3771,6 +3376,7 @@ function startRound() {
   }
   refillAllOwnedBalls()
 
+  buildShop()
   updateRoundHUD()
   updateHUD()
 }
@@ -3827,6 +3433,7 @@ if (typeof ResizeObserver !== 'undefined') {
   const _layoutObserver = new ResizeObserver(() => calcUnits())
   _layoutObserver.observe(topBarEl)
   if (qbBar) _layoutObserver.observe(qbBar)
+  _layoutObserver.observe(shopPanel)
 }
 
 // ─── Boot ─────────────────────────────────────────────────────────────────
@@ -3859,6 +3466,7 @@ function init() {
   // Re-run calcUnits now that round-hud is in the DOM so its height is
   // included in the top-reserved area calculation.
   calcUnits()
+  if (!introMode) buildShop()
   updateHUD()
   updateRoundHUD()
 
