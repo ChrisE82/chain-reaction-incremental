@@ -95,7 +95,7 @@
       { "id": "dense",  "name": "Dense Ball",  "icon": "◉", "glowColor": "#6600ff", "cost": 400, "speedMult": 0.45, "radiusMult": 1.75, "durationMult": 1.50 },
       { "id": "nova",   "name": "Nova Ball",   "icon": "✦", "glowColor": "#ffffff", "cost": 350, "growMs": 25, "durationMult": 0.40 },
       { "id": "anchor", "name": "Anchor Ball", "icon": "⚓", "glowColor": "#009999", "cost": 380, "speedMult": 0.30, "durationMult": 2.00, "radiusMult": 1.50 },
-      { "id": "spark",  "name": "Spark Ball",  "icon": "⚡", "glowColor": "#ffe500", "cost": 320, "speedMult": 2.00, "radiusMult": 0.70, "durationMult": 0.55 },
+      { "id": "spark",  "name": "Spark Ball",  "icon": "⚡", "glowColor": "#ffe500", "cost": 320, "speedMult": 2.00, "radiusMult": 0.70, "durationMult": 1.00, "drift": true },
       { "id": "fuse",   "name": "Fuse Ball",   "icon": "⧗", "glowColor": "#ff9900", "cost": 350, "durationMult": 1.80, "radiusMult": 0.85 }
     ],
     "_relicsComment": "Economy v2 relic pool: every relic has a downside so none is 'always take'. Effects live in src/relics.js.",
@@ -111,7 +111,7 @@
       { "id": "monochrome",     "name": "Monochrome",     "cost": 500, "stackable": false, "desc": "Top color Size/Hold/Speed +30% · All others −30%" },
       { "id": "chain_catalyst", "name": "Chain Catalyst", "cost": 500, "stackable": false, "desc": "Chains of 10+ pay ×2.5 bonus · Shorter chains pay no bonus" },
       { "id": "crowd",          "name": "Crowd",          "cost": 450, "stackable": false, "desc": "+1 ball of every color · Size −10%" },
-      { "id": "cramped",        "name": "Cramped",        "cost": 450, "stackable": false, "desc": "Board 20% smaller · Speed −40%" }
+      { "id": "cramped",        "name": "Cramped",        "cost": 450, "stackable": false, "desc": "Board 20% smaller · Hold −40%" }
     ]
   }
 }

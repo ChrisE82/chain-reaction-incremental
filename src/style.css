@@ -1,6 +1,6 @@
 :root {
   /* ── PC/Console layout ─────────────────────────────────────── */
-  --topbar-h:  clamp(3rem, 7vh, 5rem);
+  --topbar-h:  clamp(3.75rem, 8.75vh, 6.25rem);
   --panel-w:   clamp(260px, 22vw, 420px);
 
   /* ── Brand colours (semantic names) ─────────────────────────── */
@@ -189,8 +189,8 @@ canvas {
    ══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  --hud-h:  clamp(2.8rem, 5.5vh, 4.4rem);
-  --qb-h:   clamp(2.8rem, 6vh,   4.8rem);
+  --hud-h:  clamp(3.5rem, 6.875vh, 5.5rem);
+  --qb-h:   clamp(3.5rem, 7.5vh,   6rem);
   --hud-bg: rgba(4, 0, 12, 0.97);
   --hud-border: rgba(0, 200, 255, 0.22);
 }
@@ -233,7 +233,7 @@ canvas {
 
 /* Label: tiny caps above value */
 .hud-lbl {
-  font-size: clamp(0.42rem, 0.85vh, 0.68rem);
+  font-size: clamp(0.794rem, 1.606vh, 1.285rem);
   letter-spacing: 0.2em;
   color: rgba(0, 200, 255, 0.45);
   text-transform: uppercase;
@@ -243,7 +243,7 @@ canvas {
 
 /* Number value */
 .hud-num {
-  font-size: clamp(1rem, 2.4vh, 1.95rem);
+  font-size: clamp(1.35rem, 3.24vh, 2.633rem);
   font-weight: 900;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
@@ -296,7 +296,7 @@ canvas {
 .hud-score-btn:active { background: rgba(255,229,0,0.10); }
 
 .hud-coin-glyph {
-  font-size: clamp(0.9rem, 2.2vh, 1.75rem);
+  font-size: clamp(1.215rem, 2.97vh, 2.363rem);
   color: var(--color-highlight);
   filter: drop-shadow(0 0 6px rgba(255,229,0,0.9));
   flex-shrink: 0;
@@ -305,7 +305,7 @@ canvas {
 }
 
 .hud-coins-val {
-  font-size: clamp(1.3rem, 3.2vh, 2.6rem);
+  font-size: clamp(1.755rem, 4.32vh, 3.51rem);
   font-weight: 900;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
@@ -326,14 +326,14 @@ canvas {
 }
 
 .hud-slash {
-  font-size: clamp(0.8rem, 2vh, 1.5rem);
+  font-size: clamp(1.08rem, 2.7vh, 2.025rem);
   color: rgba(255,229,0,0.25);
   font-weight: 400;
   line-height: 1;
 }
 
 .hud-goal-val {
-  font-size: clamp(0.8rem, 1.9vh, 1.55rem);
+  font-size: clamp(1.08rem, 2.565vh, 2.093rem);
   font-weight: 700;
   color: rgba(255,229,0,0.50);
   font-variant-numeric: tabular-nums;
@@ -343,7 +343,7 @@ canvas {
 }
 
 .hud-expand-arrow {
-  font-size: clamp(0.55rem, 1.3vh, 1rem);
+  font-size: clamp(1.04rem, 2.457vh, 1.89rem);
   color: rgba(255,229,0,0.35);
   flex-shrink: 0;
   line-height: 1;
@@ -356,7 +356,7 @@ canvas {
 
 #hud-chain {
   display: inline-block;
-  font-size: clamp(1rem, 2.4vh, 1.95rem);
+  font-size: clamp(1.35rem, 3.24vh, 2.633rem);
   font-weight: 900;
   letter-spacing: 0.04em;
   color: var(--color-success);
@@ -381,7 +381,7 @@ canvas {
   align-items: center;
   padding: 0 clamp(1rem, 2vw, 2.5rem);
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.6rem, 1.4vh, 1.05rem);
+  font-size: clamp(0.81rem, 1.89vh, 1.418rem);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -461,7 +461,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 
 /* Icon */
 .qb-icon {
-  font-size: clamp(1rem, 2.6vh, 2rem);
+  font-size: clamp(1.35rem, 3.51vh, 2.7rem);
   flex-shrink: 0;
   line-height: 1;
 }
@@ -472,7 +472,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
   gap: 3px;
   flex-shrink: 0;
 }
-.qb-icon-pair .qb-icon { font-size: clamp(0.85rem, 2.1vh, 1.65rem); }
+.qb-icon-pair .qb-icon { font-size: clamp(1.147rem, 2.835vh, 2.228rem); }
 
 /* Thin vertical rule between icon and text */
 .qb-rule {
@@ -484,7 +484,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 
 /* Action type label — tiny uppercase */
 .qb-verb {
-  font-size: clamp(0.4rem, 0.82vh, 0.65rem);
+  font-size: clamp(0.756rem, 1.55vh, 1.229rem);
   letter-spacing: 0.2em;
   color: rgba(255,255,255,0.28);
   text-transform: uppercase;
@@ -496,7 +496,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 /* Target name — the main label (color/upgrade name) */
 .qb-name {
   flex: 1;
-  font-size: clamp(0.72rem, 1.7vh, 1.35rem);
+  font-size: clamp(0.972rem, 2.295vh, 1.823rem);
   font-weight: 700;
   letter-spacing: 0.08em;
   color: rgba(255,255,255,0.82);
@@ -509,7 +509,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 
 /* Cost — right-aligned, gold */
 .qb-cost {
-  font-size: clamp(0.75rem, 1.7vh, 1.35rem);
+  font-size: clamp(1.013rem, 2.295vh, 1.823rem);
   font-weight: 700;
   color: var(--color-highlight);
   text-shadow: 0 0 8px rgba(255,229,0,0.65);
@@ -553,7 +553,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
   padding: 0 clamp(1.2rem, 2.5vw, 3.5rem);
   border-left: 1px solid rgba(57,255,20,0.28);
   background: rgba(57,255,20,0.03);
-  font-size: clamp(0.6rem, 1.4vh, 1.05rem);
+  font-size: clamp(0.81rem, 1.89vh, 1.418rem);
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -615,7 +615,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 
 .sp-title {
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.58rem, 1.3vh, 1rem);
+  font-size: clamp(0.783rem, 1.755vh, 1.35rem);
   letter-spacing: 0.26em;
   color: var(--color-accent-88);
   text-transform: uppercase;
@@ -623,7 +623,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 }
 
 .sp-close {
-  font-size: clamp(0.9rem, 2vh, 1.5rem);
+  font-size: clamp(1.215rem, 2.7vh, 2.025rem);
   color: rgba(255,255,255,0.3);
   line-height: 1;
 }
@@ -689,7 +689,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 
 .smt-val {
   font-family: 'Orbitron', monospace;
-  font-size: clamp(1.2rem, 4.5vmin, 2.81rem);
+  font-size: clamp(1.62rem, 6.075vmin, 3.794rem);
   font-weight: 900;
   letter-spacing: 0.04em;
   color: var(--color-accent);
@@ -712,7 +712,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 
 .smt-lbl {
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.55rem, 1.8vmin, 1.13rem);
+  font-size: clamp(1.04rem, 3.402vmin, 2.135rem);
   letter-spacing: 0.18em;
   color: var(--color-accent-50);
   text-transform: uppercase;
@@ -727,7 +727,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
   border: 1px solid var(--color-accent-55);
   border-radius: 2vmin;
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.9rem, 2.8vmin, 1.75rem);
+  font-size: clamp(1.215rem, 3.78vmin, 2.363rem);
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-accent);
@@ -782,7 +782,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 
 .stats-screen-title {
   font-family: 'Orbitron', monospace;
-  font-size: clamp(1.25rem, 4.5vmin, 2.81rem);
+  font-size: clamp(1.688rem, 6.075vmin, 3.794rem);
   font-weight: 900;
   letter-spacing: 0.28em;
   color: var(--color-highlight);
@@ -796,7 +796,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 #stats-screen-close {
   all: unset;
   color: rgba(255, 255, 255, 0.55);
-  font-size: clamp(1.4rem, 5vmin, 2rem);
+  font-size: clamp(1.89rem, 6.75vmin, 2.7rem);
   line-height: 1;
   cursor: pointer;
   padding: 1vmin;
@@ -820,7 +820,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
   border: 1px solid rgba(0,200,255,0.10);
   border-radius: 1.5vmin;
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.58rem, 1.85vmin, 1.16rem);
+  font-size: clamp(0.783rem, 2.498vmin, 1.566rem);
   letter-spacing: 0.14em;
   color: rgba(255, 255, 255, 0.45);
   cursor: pointer;
@@ -866,7 +866,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
   padding: 2vmin 2.5vmin 2vmin 3vmin;
   border-left: 2px solid var(--color-accent);
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.75rem, 2.5vmin, 1.56rem);
+  font-size: clamp(1.013rem, 3.375vmin, 2.106rem);
   font-weight: 700;
   letter-spacing: 0.22em;
   color: var(--color-accent);
@@ -883,7 +883,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 .stats-section-hdr > .stats-section-title-text { flex: 1; }
 
 .stats-section-chevron {
-  font-size: clamp(0.80rem, 2.6vmin, 1.63rem);
+  font-size: clamp(1.08rem, 3.51vmin, 2.2rem);
   color: var(--color-accent-92);
   transition: transform 0.25s ease;
   flex-shrink: 0;
@@ -935,7 +935,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 
 .stats-row-lbl {
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.60rem, 1.9vmin, 1.19rem);
+  font-size: clamp(0.81rem, 2.565vmin, 1.607rem);
   letter-spacing: 0.14em;
   color: rgba(255, 255, 255, 0.45);
   text-transform: uppercase;
@@ -943,7 +943,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 
 .stats-row-val {
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.88rem, 2.9vmin, 1.81rem);
+  font-size: clamp(1.188rem, 3.915vmin, 2.444rem);
   font-weight: 900;
   color: rgba(255, 255, 255, 0.90);
   letter-spacing: 0.04em;
@@ -963,7 +963,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 }
 
 .stats-color-name {
-  font-size: clamp(0.78rem, 2.5vmin, 1.56rem);
+  font-size: clamp(1.053rem, 3.375vmin, 2.106rem);
   font-weight: 900;
   letter-spacing: 0.20em;
   text-transform: uppercase;
@@ -971,7 +971,7 @@ body.intro-active .hud-rule { opacity: 0.15; pointer-events: none; }
 }
 
 .stats-empty-msg {
-  font-size: clamp(0.80rem, 2.6vmin, 1.63rem);
+  font-size: clamp(1.08rem, 3.51vmin, 2.2rem);
   color: rgba(255, 255, 255, 0.70);
   letter-spacing: 0.08em;
   text-align: center;
@@ -1036,14 +1036,14 @@ body.intro-active #stats-screen { display: none !important; }
 
 .shop-close-title {
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.65rem, 1.6vh, 1.2rem);
+  font-size: clamp(0.878rem, 2.16vh, 1.62rem);
   letter-spacing: 0.28em;
   color: var(--color-accent-88);
   text-transform: uppercase;
 }
 
 .shop-close-icon {
-  font-size: clamp(0.8rem, 1.8vh, 1.4rem);
+  font-size: clamp(1.08rem, 2.43vh, 1.89rem);
   color: rgba(255,255,255,0.4);
 }
 
@@ -1075,13 +1075,13 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .shop-header-icon {
-  font-size: clamp(0.85rem, 1.8vh, 1.4rem);
+  font-size: clamp(1.147rem, 2.43vh, 1.89rem);
   color: var(--color-accent-50);
   flex-shrink: 0;
 }
 
 .shop-title {
-  font-size: clamp(0.68rem, 1.6vh, 1.2rem);
+  font-size: clamp(0.918rem, 2.16vh, 1.62rem);
   letter-spacing: 0.24em;
   color: var(--color-accent-88);
   text-transform: uppercase;
@@ -1112,7 +1112,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .tb-upgrades-icon {
-  font-size: clamp(0.7rem, 1.8vh, 1.4rem);
+  font-size: clamp(0.945rem, 2.43vh, 1.89rem);
   color: var(--color-accent-88);
   transition: transform 0.25s;
 }
@@ -1157,7 +1157,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .reactor-ball-val {
-  font-size: clamp(1.1rem, 3.8vmin, 2.38rem);
+  font-size: clamp(1.485rem, 5.13vmin, 3.213rem);
   font-weight: 700;
   color: rgba(255, 255, 255, 0.70);
   letter-spacing: 0.03em;
@@ -1173,7 +1173,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .reactor-coin-icon {
-  font-size: clamp(1.1rem, 3.6vmin, 2.25rem);
+  font-size: clamp(1.485rem, 4.86vmin, 3.038rem);
   color: var(--color-highlight);
   filter: drop-shadow(0 0 8px rgba(255,229,0,0.95));
   line-height: 1;
@@ -1181,7 +1181,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .reactor-coin-val {
-  font-size: clamp(1.6rem, 5vmin, 3.13rem);
+  font-size: clamp(2.16rem, 6.75vmin, 4.226rem);
   font-weight: 700;
   color: var(--color-highlight);
   letter-spacing: 0.04em;
@@ -1195,7 +1195,7 @@ body.intro-active #stats-screen { display: none !important; }
 .shop-compact-btn {
   all: unset;
   box-sizing: border-box;
-  font-size: clamp(1.1rem, 3.8vmin, 2.38rem);
+  font-size: clamp(1.485rem, 5.13vmin, 3.213rem);
   color: rgba(255, 255, 255, 0.45);
   cursor: pointer;
   padding: 1vmin 1.5vmin;
@@ -1358,21 +1358,21 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .nbc-label {
-  font-size: clamp(0.55rem, 1.75vmin, 1.09rem);
+  font-size: clamp(1.04rem, 3.308vmin, 2.061rem);
   letter-spacing: 0.18em;
   color: rgba(255,255,255,0.28);
   text-transform: uppercase;
 }
 
 .nbc-name {
-  font-size: clamp(1.05rem, 3.8vmin, 2.38rem);
+  font-size: clamp(1.418rem, 5.13vmin, 3.213rem);
   font-weight: 900;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
 .nbc-cost-text {
-  font-size: clamp(0.72rem, 2.3vmin, 1.44rem);
+  font-size: clamp(0.972rem, 3.105vmin, 1.944rem);
   font-weight: 700;
   color: var(--color-highlight);
   letter-spacing: 0.04em;
@@ -1388,7 +1388,7 @@ body.intro-active #stats-screen { display: none !important; }
   border-radius: 5vmin;
   border: 1px solid var(--color-accent-18);
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.62rem, 1.95vmin, 1.22rem);
+  font-size: clamp(0.837rem, 2.633vmin, 1.647rem);
   font-weight: 700;
   letter-spacing: 0.14em;
   color: var(--text-ghost);
@@ -1420,7 +1420,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .bucket-chevron {
-  font-size: clamp(0.9rem, 3vmin, 1.88rem);
+  font-size: clamp(1.215rem, 4.05vmin, 2.538rem);
   color: color-mix(in srgb, var(--bc) 90%, white);
   line-height: 1;
   flex-shrink: 0;
@@ -1468,7 +1468,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .upg-chip-icon {
-  font-size: clamp(1.05rem, 3.5vmin, 2.19rem);
+  font-size: clamp(1.418rem, 4.725vmin, 2.957rem);
   color: var(--ut-color, rgba(255,255,255,0.80));
   filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ut-color, white) 50%, transparent));
   line-height: 1;
@@ -1481,7 +1481,7 @@ body.intro-active #stats-screen { display: none !important; }
 .upg-chip:disabled .upg-chip-icon { filter: none; }
 
 .upg-chip-cost {
-  font-size: clamp(0.52rem, 1.7vmin, 1.06rem);
+  font-size: clamp(0.983rem, 3.213vmin, 2.003rem);
   font-weight: 700;
   color: var(--color-highlight);
   letter-spacing: 0.02em;
@@ -1523,7 +1523,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .bucket-name {
-  font-size: clamp(0.78rem, 2.5vmin, 1.56rem);
+  font-size: clamp(1.053rem, 3.375vmin, 2.106rem);
   font-weight: 900;
   letter-spacing: 0.20em;
   text-transform: uppercase;
@@ -1549,7 +1549,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .bucket-pip-more {
-  font-size: clamp(0.58rem, 1.85vmin, 1.16rem);
+  font-size: clamp(0.783rem, 2.498vmin, 1.566rem);
   color: rgba(255,255,255,0.40);
   letter-spacing: 0.04em;
 }
@@ -1628,7 +1628,7 @@ body.intro-active #stats-screen { display: none !important; }
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: clamp(0.95rem, 3.1vmin, 1.94rem);
+  font-size: clamp(1.282rem, 4.185vmin, 2.619rem);
   flex-shrink: 0;
   line-height: 1;
   color: var(--ut-color, rgba(255,255,255,0.75));
@@ -1661,7 +1661,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .upg-row-label {
-  font-size: clamp(0.75rem, 2.4vmin, 1.5rem);
+  font-size: clamp(1.013rem, 3.24vmin, 2.025rem);
   font-weight: 700;
   letter-spacing: 0.10em;
   color: var(--text-body);
@@ -1669,7 +1669,7 @@ body.intro-active #stats-screen { display: none !important; }
 }
 
 .upg-row-lv {
-  font-size: clamp(0.56rem, 1.75vmin, 1.09rem);
+  font-size: clamp(0.756rem, 2.363vmin, 1.472rem);
   letter-spacing: 0.04em;
   color: var(--text-body);           /* white text — guaranteed contrast */
   background: rgba(0,0,0,0.40);            /* dark pill so text is always legible */
@@ -1682,7 +1682,7 @@ body.intro-active #stats-screen { display: none !important; }
 
 /* Right: cost right-aligned */
 .upg-row-cost {
-  font-size: clamp(0.78rem, 2.5vmin, 1.56rem);
+  font-size: clamp(1.053rem, 3.375vmin, 2.106rem);
   font-weight: 700;
   color: var(--color-highlight);
   letter-spacing: 0.02em;
@@ -1715,7 +1715,7 @@ body.intro-active #stats-screen { display: none !important; }
   background: var(--color-accent-04);
   border: 1px solid var(--color-accent-14);
   border-radius: 50%;
-  font-size: clamp(1.3rem, 5vmin, 3.13rem);
+  font-size: clamp(1.755rem, 6.75vmin, 4.226rem);
   color: var(--color-accent-35);
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
@@ -1900,7 +1900,7 @@ body.intro-active #stats-screen { display: none !important; }
   pointer-events: none;
   font-family: 'Orbitron', monospace;
   font-weight: 700;
-  font-size: clamp(1rem, 3.2vmin, 2rem);
+  font-size: clamp(1.35rem, 4.32vmin, 2.7rem);
   letter-spacing: 0.06em;
   color: var(--color-highlight);
   text-shadow:
@@ -1922,7 +1922,7 @@ body.intro-active #stats-screen { display: none !important; }
 
 .kickstart-float {
   color: var(--color-success) !important;
-  font-size: clamp(0.95rem, 3.2vmin, 2rem) !important;
+  font-size: clamp(1.282rem, 4.32vmin, 2.7rem) !important;
   text-shadow:
     0 0 0.15em #39ff14,
     0 0 0.6em rgba(57,255,20,0.8),
@@ -1936,7 +1936,7 @@ body.intro-active #stats-screen { display: none !important; }
 
 .chain-float {
   color: var(--color-success) !important;
-  font-size: clamp(1.3rem, 4.8vmin, 3rem) !important;
+  font-size: clamp(1.755rem, 6.48vmin, 4.05rem) !important;
   font-weight: 900 !important;
   letter-spacing: 0.08em !important;
   text-shadow:
@@ -1958,13 +1958,13 @@ body.intro-active #stats-screen { display: none !important; }
 
 /* 5–9 chain: noticeably bigger popup */
 .chain-float--big {
-  font-size: clamp(1.7rem, 6.2vmin, 3.88rem) !important;
+  font-size: clamp(2.295rem, 8.37vmin, 5.238rem) !important;
   animation-duration: 2.0s !important;
 }
 
 /* 10+ chain: full epic treatment */
 .chain-float--epic {
-  font-size: clamp(2.1rem, 7.8vmin, 4.88rem) !important;
+  font-size: clamp(2.835rem, 10.53vmin, 6.588rem) !important;
   animation-duration: 2.4s !important;
   text-shadow:
     0 0 0.15em #39ff14,
@@ -1977,7 +1977,7 @@ body.intro-active #stats-screen { display: none !important; }
 
 .clear-float {
   color: var(--color-success) !important;
-  font-size: clamp(1.5rem, 6vmin, 3.75rem) !important;
+  font-size: clamp(2.025rem, 8.1vmin, 5.062rem) !important;
   font-weight: 900 !important;
   letter-spacing: 0.14em !important;
   text-shadow:
@@ -1995,7 +1995,7 @@ body.intro-active #stats-screen { display: none !important; }
   left: 0; right: 0;
   padding: 1.5vmin 3.5vmin;
   font-family: monospace;
-  font-size: clamp(0.7rem, 2.4vmin, 1.5rem);
+  font-size: clamp(0.945rem, 3.24vmin, 2.025rem);
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.65);
   background: rgba(0, 0, 0, 0.45);
@@ -2085,7 +2085,7 @@ body.intro-completing #hud {
 
 /* Icon */
 .qb-btn-icon {
-  font-size: clamp(1rem, 2.2vh, 1.8rem);
+  font-size: clamp(1.35rem, 2.97vh, 2.43rem);
   line-height: 1;
 }
 
@@ -2098,12 +2098,12 @@ body.intro-completing #hud {
   flex-shrink: 0;
 }
 .qb-btn-icons .qb-btn-icon {
-  font-size: clamp(0.9rem, 2vh, 1.6rem);
+  font-size: clamp(1.215rem, 2.7vh, 2.16rem);
 }
 
 /* Label */
 .qb-btn-label {
-  font-size: clamp(0.6rem, 1.6vh, 1.1rem);
+  font-size: clamp(0.81rem, 2.16vh, 1.485rem);
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--text-body);
@@ -2116,7 +2116,7 @@ body.intro-completing #hud {
 
 /* Cost badge — pushed to end */
 .qb-btn-cost {
-  font-size: clamp(0.58rem, 1.5vh, 1rem);
+  font-size: clamp(0.783rem, 2.025vh, 1.35rem);
   letter-spacing: 0.04em;
   color: var(--color-highlight);
   white-space: nowrap;
@@ -2181,7 +2181,7 @@ body.intro-completing #hud {
   pointer-events: none;
   font-family: 'Orbitron', monospace;
   font-weight: 700;
-  font-size: clamp(0.95rem, 3.2vmin, 2rem);
+  font-size: clamp(1.282rem, 4.32vmin, 2.7rem);
   letter-spacing: 0.1em;
   color: var(--color-success);
   text-shadow:
@@ -2279,14 +2279,14 @@ body.intro-completing #hud {
   text-align: center;
   box-shadow: 0 0 2em rgba(0,200,255,0.12), inset 0 0 0.8em rgba(0,200,255,0.05);
 }
-.reo-title  { font-family: 'Orbitron', monospace; font-size: clamp(1.25rem, 5vmin, 3.13rem); color: #fff; text-shadow: 0 0 0.15em rgba(255,255,255,0.8), 0 0 0.6em rgba(255,255,255,0.4), 0 0 2em rgba(255,255,255,0.2); }
-.reo-body   { font-size: clamp(0.95rem, 3.2vmin, 2rem); color: rgba(255,255,255,0.6); line-height: 1.75; }
+.reo-title  { font-family: 'Orbitron', monospace; font-size: clamp(1.688rem, 6.75vmin, 4.226rem); color: #fff; text-shadow: 0 0 0.15em rgba(255,255,255,0.8), 0 0 0.6em rgba(255,255,255,0.4), 0 0 2em rgba(255,255,255,0.2); }
+.reo-body   { font-size: clamp(1.282rem, 4.32vmin, 2.7rem); color: rgba(255,255,255,0.6); line-height: 1.75; }
 .reo-actions { display: flex; flex-direction: column; gap: 2vmin; }
 
 .reo-btn {
   all: unset; text-align: center;
   font-family: 'Orbitron', monospace;
-  font-size: clamp(1rem, 3.8vmin, 2.38rem);
+  font-size: clamp(1.35rem, 5.13vmin, 3.213rem);
   padding: 2.5vmin;
   border-radius: 2vmin;
   cursor: pointer;
@@ -2333,12 +2333,12 @@ body.intro-completing #hud {
 }
 
 .bs-title-icon {
-  font-size: clamp(1rem, 2.5vh, 2rem);
+  font-size: clamp(1.35rem, 3.375vh, 2.7rem);
   color: var(--color-accent-88);
 }
 
 #bstore-title {
-  font-size: clamp(0.72rem, 1.6vh, 1.28rem);
+  font-size: clamp(0.972rem, 2.16vh, 1.728rem);
   font-weight: 900;
   letter-spacing: 0.3em;
   color: var(--color-accent-88);
@@ -2357,14 +2357,14 @@ body.intro-completing #hud {
 }
 
 .bs-coins-lbl {
-  font-size: clamp(0.42rem, 0.85vh, 0.68rem);
+  font-size: clamp(0.794rem, 1.606vh, 1.285rem);
   letter-spacing: 0.2em;
   color: rgba(255,229,0,0.45);
   text-transform: uppercase;
 }
 
 .bs-coins-val {
-  font-size: clamp(1.4rem, 3.5vh, 2.8rem);
+  font-size: clamp(1.89rem, 4.725vh, 3.78rem);
   font-weight: 900;
   color: var(--color-highlight);
   text-shadow: 0 0 14px rgba(255,229,0,0.8);
@@ -2379,7 +2379,7 @@ body.intro-completing #hud {
   padding: 0 clamp(1.5rem, 3vw, 4rem);
   border-left: 1px solid rgba(0,200,255,0.28);
   background: rgba(0,200,255,0.04);
-  font-size: clamp(0.65rem, 1.45vh, 1.1rem);
+  font-size: clamp(0.878rem, 1.958vh, 1.485rem);
   font-weight: 700;
   letter-spacing: 0.16em;
   color: var(--color-accent);
@@ -2424,7 +2424,7 @@ body.intro-completing #hud {
 
 /* Icon — top of each column */
 .bs-icon {
-  font-size: clamp(2.5rem, 7vh, 5.5rem);
+  font-size: clamp(3.375rem, 9.45vh, 7.425rem);
   line-height: 1;
   flex-shrink: 0;
   filter: drop-shadow(0 0 10px currentColor);
@@ -2448,7 +2448,7 @@ body.intro-completing #hud {
 }
 
 .bs-name {
-  font-size: clamp(0.8rem, 2vh, 1.6rem);
+  font-size: clamp(1.08rem, 2.7vh, 2.16rem);
   font-weight: 900;
   letter-spacing: 0.08em;
   color: rgba(255,255,255,0.92);
@@ -2457,7 +2457,7 @@ body.intro-completing #hud {
 }
 
 .bs-desc {
-  font-size: clamp(0.58rem, 1.35vh, 1.05rem);
+  font-size: clamp(0.783rem, 1.823vh, 1.418rem);
   color: rgba(255,255,255,0.4);
   letter-spacing: 0.04em;
   line-height: 1.5;
@@ -2465,7 +2465,7 @@ body.intro-completing #hud {
 }
 
 .bs-stack {
-  font-size: clamp(0.58rem, 1.3vh, 1rem);
+  font-size: clamp(0.783rem, 1.755vh, 1.35rem);
   color: rgba(255,229,0,0.65);
   letter-spacing: 0.1em;
   text-align: center;
@@ -2483,7 +2483,7 @@ body.intro-completing #hud {
 .bs-burn-target {
   all: unset;
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.6rem, 1.4vh, 1.05rem);
+  font-size: clamp(0.81rem, 1.89vh, 1.418rem);
   letter-spacing: 0.1em;
   padding: clamp(4px, 0.8vh, 8px) clamp(10px, 1.4vw, 18px);
   border: 1px solid;
@@ -2501,7 +2501,7 @@ body.intro-completing #hud {
 
 /* Cost — centered above the buy button */
 .bs-cost {
-  font-size: clamp(1.1rem, 2.8vh, 2.2rem);
+  font-size: clamp(1.485rem, 3.78vh, 2.97rem);
   font-weight: 700;
   color: var(--color-highlight);
   text-shadow: 0 0 10px rgba(255,229,0,0.65);
@@ -2514,7 +2514,7 @@ body.intro-completing #hud {
 .bs-btn {
   all: unset;
   font-family: 'Orbitron', monospace;
-  font-size: clamp(0.7rem, 1.6vh, 1.2rem);
+  font-size: clamp(0.945rem, 2.16vh, 1.62rem);
   font-weight: 700;
   letter-spacing: 0.16em;
   padding: clamp(0.7rem, 1.5vh, 1.2rem) clamp(1.2rem, 3vw, 3rem);

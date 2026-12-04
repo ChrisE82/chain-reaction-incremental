@@ -771,9 +771,10 @@ function triggerBall(b, src) {
   b.state     = 'expanding'
   b.expTimer  = 0
   b.curRadius = 0
-  // Economy v2: blasts keep drifting while they grow and hold, so Speed × Hold
-  // decides how much board a blast sweeps (intro keeps the old still blasts).
-  if (introMode) { b.vx = 0; b.vy = 0 }
+  // Triggered balls stop, except special balls marked `drift` (e.g. Spark), which
+  // keep moving while they grow and hold and sweep a trail across the board.
+  b.drifting = !introMode && !!SpecialBallDefs[b.ballType]?.drift
+  if (!b.drifting) { b.vx = 0; b.vy = 0 }
   b.flash = 1.0
 
   const chainIndex = currentChain ? currentChain.index : 0
@@ -1137,8 +1138,8 @@ function update(dt) {
       continue
     }
 
-    if (b.state === 'expanding' || b.state === 'holding') {
-      // Drifting blast (economy v2): move and bounce, no squash
+    if (b.drifting && (b.state === 'expanding' || b.state === 'holding')) {
+      // Drifting blast (drift special balls only): move and bounce, no squash
       b.x += b.vx * dtNorm; b.y += b.vy * dtNorm
       if (b.x - r < 0)      { b.x = r;          b.vx *= -1 }
       if (b.x + r > arenaW) { b.x = arenaW - r; b.vx *= -1 }
@@ -3424,6 +3425,7 @@ function buildBetweenStore() {
       if (def.radiusMult)   parts.push(`Radius ×${def.radiusMult}`)
       if (def.durationMult) parts.push(`Hold ×${def.durationMult}`)
       if (def.growMs)       parts.push(`Grow ${def.growMs}ms`)
+      if (def.drift)        parts.push('Keeps moving when triggered')
 
       const row = document.createElement('div')
       row.className = 'bs-row bs-row-ball' + (isSold ? ' bs-sold' : '')

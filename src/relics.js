@@ -55,7 +55,7 @@ export function applyRelicStats(stats, colorKey, st, bkt = st.colorBuckets?.[col
   if (has(st, 'deep_freeze')) stats.holdMs *= cool ? 1.5 : 0.8
   if (has(st, 'monochrome'))  all(colorKey === topColor(st) ? 1.3 : 0.7)
   if (has(st, 'crowd'))       stats.maxRadius *= 0.9
-  if (has(st, 'cramped'))     stats.speed *= 0.6
+  if (has(st, 'cramped'))     stats.holdMs *= 0.6
   stats.holdMs = Math.round(stats.holdMs)
   stats.value  = Math.round(stats.value)
   return stats

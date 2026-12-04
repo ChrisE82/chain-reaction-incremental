@@ -132,13 +132,13 @@ function plateau(level, maxBonus, curve) {
 }
 
 // Economy v2: Size/Hold/Speed grow linearly and never cap, so every level matters
-// and the stats multiply each other (a drifting blast covers Size × Speed × Hold).
+// Speed +20%/level (sim with still blasts: Size/Hold/Speed builds land within ~2x).
 function holdMs(level) {
   return Math.round(EconomyConstants.duration.baseMs * (1 + 0.20 * level))
 }
 
 function speedMult(level) {
-  return 1 + 0.12 * level
+  return 1 + 0.20 * level
 }
 
 function getExpansionRadius(level) {
