@@ -1,0 +1,6 @@
+{"valuePerLevel":0.25,"valueBase":60,"valueGrowth":1.55,
+ "ball0":250,"ballEarly":1.15,"ballKink":12,"ballLate":2.0,
+ "reachBase":{"speed":28,"diameter":17.5,"duration":14},"reachGrowth":1.4,
+ "tapBase":{"radius":150,"duration":120},"tapGrowth":1.5,
+ "storeShare":{"relic":0.35,"special":0.45},"storeFloor":200,
+ "goalTable":[300,450,650,900,1300,1900],"goalG0":4,"goalAccel":1.35}

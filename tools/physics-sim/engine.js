@@ -32,6 +32,9 @@ export const TAP_STATS     = ['radius', 'duration']
 // ─── Constants copied from main.js ────────────────────────────────────────
 export const VIRTUAL_W = 267
 export const VIRTUAL_H = 150
+// Economy experiment hooks (tools/econ). null = use the game's own formulas.
+// ballCost(st) · upgradeCost(st, color, type) · tapCost(st, stat) · goal(round) · storeCost(st, kind, id)
+export const ECON = { ballCost: null, upgradeCost: null, tapCost: null, goal: null, storeCost: null }
 const BALL_RADIUS           = 2.4
 const BALL_COLLISION_RADIUS = BALL_RADIUS * 1.15
 const REFILL_START_DELAY    = 150
@@ -97,7 +100,7 @@ function newRound(n) {
     isBoss: isBossRound(n),
     clicksLeft: RoundConfig.clicksPerRound,
     refreshesLeft: RoundConfig.refreshesPerRound,
-    goal: getRoundGoal(n),
+    goal: ECON.goal ? ECON.goal(n) : getRoundGoal(n),
     runOver: false,
   }
 }
@@ -356,12 +359,13 @@ function updateTapCircles(sim, dt) {
 
 // ─── Mid-round purchases (store.js try* + main.js button handlers) ────────
 const upgradeCycle = sim => Math.floor(sim.st.totalBallsPurchased / COLOR_ORDER.length)
-export function ballCost(sim) { return nextBallCost(sim.st) }
+export function ballCost(sim) { return ECON.ballCost ? ECON.ballCost(sim.st) : nextBallCost(sim.st) }
 export function nextBallColor(sim) { return COLOR_ORDER[sim.st.totalBallsPurchased % COLOR_ORDER.length] }
 export function upgradeCost(sim, color, type) {
+  if (ECON.upgradeCost) return ECON.upgradeCost(sim.st, color, type)
   return colorUpgradeCost(type, sim.st.colorBuckets[color][type + 'Level'] ?? 0, upgradeCycle(sim))
 }
-export function tapCost(sim, stat) { return tapUpgradeCost(stat, sim.st.clicks[stat + 'Level']) }
+export function tapCost(sim, stat) { return ECON.tapCost ? ECON.tapCost(sim.st, stat) : tapUpgradeCost(stat, sim.st.clicks[stat + 'Level']) }
 
 function logBuy(sim, where, label, cost) {
   sim.log.push({ round: sim.st.round.number, where, label, cost })
@@ -484,8 +488,8 @@ export function storeOffers(sim) {
   })
   for (let i = relics.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [relics[i], relics[j]] = [relics[j], relics[i]] }
   return {
-    balls:  combos.slice(0, 2).map(o => ({ kind: 'special', ...o, cost: SpecialBallDefs[o.ballType].cost, label: `${o.colorKey}.${o.ballType}` })),
-    relics: relics.slice(0, 2).map(d => ({ kind: 'relic', id: d.id, cost: d.cost, label: d.id })),
+    balls:  combos.slice(0, 2).map(o => ({ kind: 'special', ...o, cost: ECON.storeCost ? ECON.storeCost(st, 'special', o.ballType) : SpecialBallDefs[o.ballType].cost, label: `${o.colorKey}.${o.ballType}` })),
+    relics: relics.slice(0, 2).map(d => ({ kind: 'relic', id: d.id, cost: ECON.storeCost ? ECON.storeCost(st, 'relic', d.id) : d.cost, label: d.id })),
   }
 }
 
