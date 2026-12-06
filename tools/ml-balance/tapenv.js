@@ -17,12 +17,13 @@ import {
   finishRound, isTriggerable, botRand, COLOR_ORDER,
 } from './engine.js'
 import { clickStats } from '../../src/store.js'
+import { VIRTUAL_W, BALL_RADIUS } from '../../src/rules.js'
 
 export const MAX_BALLS = 64
 const BALL_TYPES = ['normal', 'dense', 'nova', 'anchor', 'spark', 'fuse']
 const STATES = ['idle', 'expanding', 'holding', 'shrinking', 'gone']   // gone = done/respawning
-export const BALL_FEATURES = 16
-export const GLOBAL_FEATURES = 14
+export const BALL_FEATURES = 20
+export const GLOBAL_FEATURES = 16
 export const OBS_DIM = GLOBAL_FEATURES + MAX_BALLS * BALL_FEATURES
 
 export const DEFAULT_LIMITS = {
@@ -30,6 +31,47 @@ export const DEFAULT_LIMITS = {
   reactionFrames: 0,   // a tap lands this many frames after it is chosen
   tapNoise: 0,         // gaussian σ of tap position, world units (ball radius is 2.4)
   autoSettle: true,    // after a tap, skip frames until the agent can tap again (or the round ends)
+  noiseScreen: false,  // true: tapNoise is in screen units (scaled by arena size, as a finger on a phone)
+  maxRoundFrames: 0,   // >0: a round that runs this many frames is cut off (remaining taps lost)
+  maxWaitFrames: 0,    // >0: patience per tap; observation global 15 reaches 1 when used up (learner must then act)
+}
+
+/** Where an idle ball will be after t seconds on its straight path with wall bounces (no collisions). */
+function foldPos(p, v, lo, hi) {
+  const span = hi - lo
+  if (span <= 0) return lo
+  let q = (p - lo) % (2 * span)
+  if (q < 0) q += 2 * span
+  return lo + (q > span ? 2 * span - q : q)
+}
+
+// ─── Random board mixes for training one tapper over many builds ──────────
+const STATS = ['diameter', 'duration', 'speed']
+function mrand(state) {           // mulberry32 on a one-element Uint32Array
+  let t = (state[0] = (state[0] + 0x6D2B79F5) >>> 0)
+  t = Math.imul(t ^ (t >>> 15), t | 1)
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+/** sampler: { minBalls 6, maxBalls 48, maxLevel 10, pUniform .4, pPerColor .4 (rest: specialized) } */
+export function sampleBoard(sampler, state, seed) {
+  const r = () => mrand(state), ri = (a, b) => a + Math.floor(r() * (b - a + 1))
+  const minB = sampler.minBalls ?? 6, maxB = sampler.maxBalls ?? 48, maxL = sampler.maxLevel ?? 10
+  const ballCount = ri(minB, maxB)
+  const pU = sampler.pUniform ?? 0.4, pC = sampler.pPerColor ?? 0.4
+  const u = r(), levels = {}
+  let mode
+  if (u < pU) { mode = 'uniform'; levels.all = Object.fromEntries(STATS.map(k => [k, ri(0, maxL)])) }
+  else if (u < pU + pC) {
+    mode = 'per-color'
+    for (const c of COLOR_ORDER) levels[c] = Object.fromEntries(STATS.map(k => [k, ri(0, maxL)]))
+  } else {
+    mode = 'specialized'
+    levels.all = Object.fromEntries(STATS.map(k => [k, ri(0, 2)]))
+    const c = COLOR_ORDER[ri(0, COLOR_ORDER.length - 1)]
+    levels[c] = Object.fromEntries(STATS.map(k => [k, r() < 0.6 ? ri(4, maxL) : levels.all[k]]))
+  }
+  return { ...(sampler.base ?? {}), seed, ballCount, levels, _mode: mode }
 }
 
 function gauss(sim) {
@@ -58,10 +100,12 @@ export class TapEnv {
     this.sim = null
   }
 
-  reset(seed = this.boardConfig.seed ?? 1) {
-    this.sim = createBoard({ ...this.boardConfig, seed })
+  reset(seed = this.boardConfig.seed ?? 1, board = null) {
+    this.curBoard = board ?? { ...this.boardConfig, seed }
+    this.sim = createBoard(this.curBoard)
     this.firstRound = this.sim.st.round.number
     this.roundsDone = []
+    this.waited = 0
     this.settle()
     return this.observe()
   }
@@ -83,23 +127,35 @@ export class TapEnv {
         if (!canTap(sim)) { invalid = true; this.advance(L.decisionFrames); break }
         for (let i = 0; i < L.reactionFrames; i++) step(sim)
         let x = action.x * sim.arenaW, y = action.y * sim.arenaH
-        if (L.tapNoise > 0) { x += gauss(sim) * L.tapNoise; y += gauss(sim) * L.tapNoise }
+        if (L.tapNoise > 0) {
+          const sd = L.tapNoise * (L.noiseScreen ? sim.arenaW / VIRTUAL_W : 1)
+          x += gauss(sim) * sd; y += gauss(sim) * sd
+        }
         if (!tap(sim, x, y)) invalid = true
         this.advance(L.decisionFrames)
         break
       }
       case 'refresh': if (!refresh(sim)) invalid = true; this.advance(L.decisionFrames); break
       case 'bank':    if (!bankEarly(sim)) invalid = true; this.advance(L.decisionFrames); break
-      default:        this.advance(Math.max(1, Math.round(action.k ?? 1)) * L.decisionFrames)
+      default: {
+        const f = Math.max(1, Math.round(action.k ?? 1)) * L.decisionFrames
+        if (canTap(sim)) this.waited += f
+        this.advance(f)
+      }
     }
+    if (action.type === 'tap' || action.type === 'refresh') this.waited = 0
     this.settle()
     let info = { invalid }
     // Taps used up (or banked): nothing is left to decide, so play the round out.
     if (sim.phase === 'round' && sim.st.round.clicksLeft <= 0) finishRound(sim)
+    // Time cap: a round that runs too long is cut off where it is (remaining taps are lost).
+    let truncated = false
+    if (L.maxRoundFrames > 0 && sim.phase === 'round' && sim.frame - sim.rs.startFrame >= L.maxRoundFrames) truncated = true
     let reward = sim.st.coins + this.bankedCoins() - c0
     let done = false
-    if (sim.phase !== 'round') {
+    if (sim.phase !== 'round' || truncated) {
       const bd = roundBreakdown(sim)
+      bd.truncated = truncated
       this.roundsDone.push(bd)
       info.round = bd
       if (this.roundsDone.length >= this.rounds) done = true
@@ -109,7 +165,7 @@ export class TapEnv {
         this.settle()
       }
     }
-    if (done) { info.episode = this.roundsDone; this._banked = 0 }
+    if (done) { info.episode = this.roundsDone; info.board = this.curBoard; this._banked = 0 }
     return { obs: this.observe(), reward, done, info }
   }
 
@@ -134,6 +190,8 @@ export class TapEnv {
       sim.refillLock / 700, W / 267, H / 150,
       cs.tapRadius / W, cs.tapDuration / 1000,
       sim.chain ? sim.chain.index / 32 : 0,
+      (sim.frame - sim.rs.startFrame) / (this.limits.maxRoundFrames > 0 ? this.limits.maxRoundFrames : 3600),
+      this.limits.maxWaitFrames > 0 ? Math.min(1, this.waited / this.limits.maxWaitFrames) : 0,
     ]
     for (let i = 0; i < GLOBAL_FEATURES; i++) out[off + i] = g[i]
     let p = off + GLOBAL_FEATURES
@@ -159,6 +217,14 @@ export class TapEnv {
       out[p + 13] = BALL_TYPES.indexOf(b.ballType) / 5
       out[p + 14] = b.growMs / 1000
       out[p + 15] = b.drifting ? 1 : 0
+      // straight-line look-ahead a player sees from the motion: position in 0.5 s and 1 s
+      const moving = b.state === 'idle' || b.drifting
+      const r = BALL_RADIUS
+      for (let k = 0; k < 2; k++) {
+        const t = moving ? (k + 1) * 30 : 0          // frames (vx, vy are per 60 fps frame)
+        out[p + 16 + 2 * k] = foldPos(b.x + b.vx * t, 0, r, W - r) / W
+        out[p + 17 + 2 * k] = foldPos(b.y + b.vy * t, 0, r, H - r) / H
+      }
     }
     return out
   }
@@ -173,22 +239,53 @@ export class TapEnvBatch {
     this.rewards = new Float32Array(n)
     this.dones = new Uint8Array(n)
     this.nextSeed = (opts.seed0 ?? 1) >>> 0
+    this.sampler = opts.sampler ?? null                 // random board mix per episode
+    this.samplerState = new Uint32Array([((opts.samplerSeed ?? opts.seed0 ?? 1) * 2654435761) >>> 0])
+    this.jobs = null                                    // [{id, board}] queue (evaluation mode)
+    this.jobOf = new Array(n).fill(null)
+    this.idle = new Uint8Array(n)
+  }
+  resetEnv(i) {
+    const e = this.envs[i]
+    if (this.jobs) {
+      const j = this.jobs.shift()
+      if (!j) { this.idle[i] = 1; this.jobOf[i] = null; return }
+      this.idle[i] = 0; this.jobOf[i] = j.id
+      e.reset(j.board.seed ?? 1, j.board)
+    } else if (this.sampler) {
+      const seed = this.nextSeed++
+      e.reset(seed, sampleBoard(this.sampler, this.samplerState, seed))
+    } else e.reset(this.nextSeed++)
+  }
+  /** Evaluation mode: each env takes the next job; envs with no job left go idle. */
+  setJobs(jobs) {
+    this.jobs = [...jobs]
+    for (let i = 0; i < this.n; i++) { this.resetEnv(i); this.observeEnv(i) }
+    return this.obs
+  }
+  observeEnv(i) {
+    if (this.idle[i]) this.obs.fill(0, i * OBS_DIM, (i + 1) * OBS_DIM)
+    else this.envs[i].observe(this.obs, i * OBS_DIM)
   }
   reset() {
-    this.envs.forEach((e, i) => { e.reset(this.nextSeed++); e.observe(this.obs, i * OBS_DIM) })
+    for (let i = 0; i < this.n; i++) { this.resetEnv(i); this.observeEnv(i) }
     return this.obs
   }
   step(actions) {
     const infos = []
     for (let i = 0; i < this.n; i++) {
+      if (this.idle[i]) { this.rewards[i] = 0; this.dones[i] = 0; continue }
       const e = this.envs[i]
       const r = e.step(actions[i])
       this.rewards[i] = r.reward
       this.dones[i] = r.done ? 1 : 0
-      if (r.done) { infos.push({ i, episode: r.info.episode }); e.reset(this.nextSeed++) }
-      else if (r.info.round || r.info.invalid) infos.push({ i, ...r.info })
-      e.observe(this.obs, i * OBS_DIM)
+      if (r.done) {
+        const { _mode, ...board } = r.info.board
+        infos.push({ i, episode: r.info.episode, board, mode: _mode, job: this.jobOf[i] })
+        this.resetEnv(i)
+      } else if (r.info.round || r.info.invalid) infos.push({ i, ...r.info })
+      this.observeEnv(i)
     }
-    return { obs: this.obs, rewards: this.rewards, dones: this.dones, infos }
+    return { obs: this.obs, rewards: this.rewards, dones: this.dones, infos, idle: this.idle }
   }
 }

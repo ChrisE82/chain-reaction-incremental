@@ -1,0 +1,2 @@
+numpy>=2
+torch>=2.7  # CUDA build: --index-url https://download.pytorch.org/whl/cu130

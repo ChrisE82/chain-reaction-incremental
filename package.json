@@ -20,7 +20,10 @@
     "ml:parity": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/parity.mjs",
     "ml:bench": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/bench.mjs",
     "ml:board": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/board.mjs",
-    "ml:tapenv": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/tapenv-server.mjs"
+    "ml:tapenv": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/tapenv-server.mjs",
+    "ml:tap-train": "node tools/ml-balance/py.mjs rl/train_tap.py",
+    "ml:tap-eval": "node tools/ml-balance/py.mjs rl/eval_tap.py",
+    "ml:tap-report": "node tools/ml-balance/py.mjs rl/report_tap.py"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.0",
