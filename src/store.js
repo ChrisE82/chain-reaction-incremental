@@ -332,7 +332,6 @@ function defaultState() {
     burnCount:           0,    // # of Burn uses this run
     prestigeCount:       0,
     autoUpgradeEnabled:  false,
-    firstBallCueShown:   false,
     round:               defaultRound(),
     stats: {
       // Legacy flat fields (kept for backward compat + debug overlay)
@@ -362,7 +361,6 @@ function mergeState(saved) {
 
   if (!saved.round) {
     // Pre-roguelite save: reset run state to a clean round-1 start.
-    // Preserve firstBallCueShown so the first-ball cue isn't shown again.
     merged.coins               = 0
     merged.totalCoins          = 0
     merged.colorBuckets        = defaultRunColorBuckets()
@@ -399,7 +397,6 @@ function migrateV2State(old) {
   st.totalCoins     = old.totalCoins     ?? 0
   st.prestigeCount  = old.prestigeCount  ?? 0
   st.autoUpgradeEnabled = old.autoUpgradeEnabled ?? false
-  st.firstBallCueShown  = old.firstBallCueShown  ?? false
   st.stats          = { ...st.stats, ...(old.stats ?? {}) }
 
   const oldCount = old.unlockedSlots ?? 1
@@ -623,11 +620,6 @@ export function devAddPrestige() {
   saveState(state, true)
 }
 
-export function setFirstBallCueShown() {
-  state.firstBallCueShown = true
-  saveState(state, true)
-}
-
 export function devAddCoins(n) { addCoins(n, false) }
 
 // ─── Round / run mutations ────────────────────────────────────────────────
@@ -665,7 +657,6 @@ export function advanceRound(coinsCarried) {
  * Upgrade levels and ball counts all go back to zero/1.
  */
 export function startNewRun() {
-  const hadFirstBallCue = state.firstBallCueShown === true
   const freshBuckets = defaultRunColorBuckets()
   state.runSeed             = makeSeed()   // fresh seed for every new run
   state.coins               = 0
@@ -689,7 +680,6 @@ export function startNewRun() {
     byColor:        Object.fromEntries(COLOR_ORDER.map(c => [c, defaultColorStats()])),
     chainsByLength: {},
   }
-  if (hadFirstBallCue) state.firstBallCueShown = true
   saveState(state, true)
 }
 
