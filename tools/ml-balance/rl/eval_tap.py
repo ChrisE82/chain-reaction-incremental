@@ -62,7 +62,7 @@ def mix_jobs(count=600, seed=424242):
     return jobs
 
 
-def run_policy(policy_path, jobs, limits, servers, envs, greedy=False, seed=777):
+def run_policy(policy_path, jobs, limits, servers, envs, greedy=False, seed=777, ablate=None):
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(policy_path, map_location=dev, weights_only=False)
     cfg = ck["config"]
@@ -83,8 +83,13 @@ def run_policy(policy_path, jobs, limits, servers, envs, greedy=False, seed=777)
     df = limits.get("decisionFrames", 2)
     t0 = time.time()
     while len(res) < len(jobs):
+        o_in = torch.from_numpy(obs).to(dev)
+        if ablate == "no-refresh":        # policy sees refreshes as used up
+            o_in = o_in.clone(); o_in[:, 6] = 0
+        elif ablate == "no-wait":         # patience always used up: tap (or refresh) at the first possible moment
+            o_in = o_in.clone(); o_in[:, 15] = 1
         with torch.no_grad():
-            a, off, _, _ = net.act(torch.from_numpy(obs).to(dev), greedy=greedy)
+            a, off, _, _ = net.act(o_in, greedy=greedy)
         a_np, off_np = a.cpu().numpy(), off.cpu().numpy()
         acts = to_env_actions(obs, a_np, off_np)
         g = obs[:, :GLOBAL_FEATURES]
@@ -92,7 +97,7 @@ def run_policy(policy_path, jobs, limits, servers, envs, greedy=False, seed=777)
         for i in np.nonzero(~pool.idle)[0]:
             ev = trace.setdefault(jid[i], [])
             k = int(a_np[i])
-            t_round = float(g[i, 14]) * limits.get("maxRoundFrames", 3600)
+            t_round = float(g[i, 14]) * (limits.get("maxRoundFrames") or 3600)
             if k < len(WAITS):
                 if ev and ev[-1][0] == "w":
                     ev[-1][1] += WAITS[k] * df
@@ -172,6 +177,7 @@ def main():
     p.add_argument("--aims", default="skilled,patient,planner-lite")
     p.add_argument("--out", default=None)
     p.add_argument("--mix", type=int, default=600)
+    p.add_argument("--ablations", default="no-refresh,no-wait", help="learned policy with an action removed, on a subset")
     p.add_argument("--greedy", action="store_true", help="argmax actions (default: sample, as trained; greedy can wait forever)")
     a = p.parse_args()
     cfg = json.load(open(os.path.join(a.run, "config.json")))
@@ -182,7 +188,10 @@ def main():
     ck = torch.load(policy, map_location="cpu", weights_only=False)
     out["policy"] = {"greedy": a.greedy, "path": policy, "update": ck.get("update"), "env_steps": ck.get("env_steps")}
     out["tappers"]["learned"] = run_policy(policy, jobs, limits, a.servers, a.envs, greedy=a.greedy)
-    for aim in a.aims.split(","):
+    sub_ab = [j for j in jobs if (j["id"].startswith("g|") and int(j["id"].split("|")[5]) < 1010)] +              [j for j in jobs if j["id"].startswith("m|")][:200]
+    for ab in [x for x in a.ablations.split(",") if x]:
+        out["tappers"][f"learned-{ab}"] = run_policy(policy, sub_ab, limits, a.servers, a.envs, greedy=a.greedy, ablate=ab)
+    for aim in [x for x in a.aims.split(",") if x]:
         if aim == "planner-lite":
             # superhuman ceiling, ~100x slower: a subset of the grid (Size/Hold/Speed 0 and 6) plus 120 mixes
             sub = [j for j in jobs if j["id"].startswith("g|") and all(x in ("0", "6") for x in j["id"].split("|")[2:5])

@@ -325,6 +325,26 @@ def main():
             by[w[1]] += 1
         findings.append("Some upgrades **lower** income: " + ", ".join(f"{k} in {v} cases" for k, v in by.items()) + " (see section 4).")
 
+    # ── 4b. Ablations: what each learned habit is worth ───────────────────
+    abl = [t for t in T if t.startswith("learned-")]
+    if abl:
+        md.append("## Why the learned tapper earns what it does (ablations)\n")
+        md.append("The same learned policy with one option taken away, on the same boards. A big drop means that habit carries the result.\n")
+        md.append("| policy | boards | total coins vs full policy | 95% CI | typical board vs full policy | 95% CI |")
+        md.append("|---|---|---|---|---|---|")
+        for t in abl:
+            ids = [j for j in T[t] if j in T["learned"]]
+            x, y = [T[t][j]["earned"] for j in ids], [T["learned"][j]["earned"] for j in ids]
+            r, lo, hi = paired_ratio(x, y)
+            g, glo, ghi = boot_mean_ci(np.log1p(x) - np.log1p(y))
+            label = {"learned-no-refresh": "no refreshes", "learned-no-wait": "never waits (taps at the first possible moment)"}.get(t, t)
+            md.append(f"| {label} | {len(ids)} | {pct(r)} | {pct(lo)} to {pct(hi)} | {pct(math.exp(g))} | {pct(math.exp(glo))} to {pct(math.exp(ghi))} |")
+            if ghi < 0:
+                findings.append(f"Taking away **{label}** costs the learned tapper {pct(math.exp(g))} on a typical board (CI {pct(math.exp(glo))} to {pct(math.exp(ghi))}).")
+            elif glo > -0.05:
+                findings.append(f"**{label.capitalize()}** barely matters to the learned tapper ({pct(math.exp(g))} on a typical board).")
+        md.append("")
+
     # ── 5. How the learned tapper taps ─────────────────────────────────────
     md.append("## 5. How the learned tapper plays\n")
     beh = defaultdict(lambda: defaultdict(list))
@@ -336,6 +356,7 @@ def main():
         nb = 6 if n <= 9 else 12 if n <= 18 else 24 if n <= 36 else 48
         waited = 0
         tap_i = 0
+        after_ref = False
         chains = r.get("chains", [])
         for ev in r["events"]:
             if ev[0] == "w":
@@ -349,15 +370,18 @@ def main():
                 beh[nb]["target_state"].append(ev[5])
                 if tap_i < len(chains):
                     beh[nb]["chain"].append(chains[tap_i])
+                    beh[nb]["chain_after_ref" if after_ref else "chain_other"].append(chains[tap_i])
                 tap_i += 1
                 waited = 0
+                after_ref = False
             elif ev[0] == "r":
                 beh[nb]["refresh_taps_left"].append(ev[2])
                 waited = 0
+                after_ref = True
         beh[nb]["refreshes"].append(r["refreshes"])
         beh[nb]["round_s"].append(r["frames"] / 60)
         beh[nb]["trunc"].append(1.0 if r.get("truncated") else 0.0)
-    md.append("| balls | wait before a tap (median s) | balls in tap circle when tapping (mean) | balls that will be in it 0.5 s later (mean) | taps aimed off-center (offset > 0.5 radius) | refreshes per round | refreshes with all 6 taps left | round length (s) | rounds cut off at 60 s | mean chain per tap |")
+    md.append("| balls | wait before a tap (median s) | balls in tap circle when tapping (mean) | balls that will be in it 0.5 s later (mean) | taps aimed off-center (offset > 0.5 radius) | refreshes per round | refreshes with all 6 taps left | round length (s) | rounds cut off | mean chain per tap |")
     md.append("|---|---|---|---|---|---|---|---|---|---|")
     for nb in BALLS:
         d = beh[nb]
@@ -367,6 +391,15 @@ def main():
         md.append(f"| {nb} | {np.median(d['wait_s']):.2f} | {np.mean(d['cluster']):.1f} | {np.nanmean(d['cluster_ahead']):.1f} | {np.mean(np.array(d['offset']) > 0.5):.0%} | "
                   f"{np.mean(d['refreshes']):.2f} | {(np.mean(np.array(rl) == 6) if rl else 0):.0%} | {np.median(d['round_s']):.0f} | "
                   f"{np.mean(d['trunc']):.1%} | {np.mean(d['chain']) if d['chain'] else 0:.1f} |")
+    md.append("")
+    md.append("Chain length of a tap made right after a refresh vs other taps (learned):\n")
+    md.append("| balls | after a refresh | other taps | share of taps right after a refresh |")
+    md.append("|---|---|---|---|")
+    for nb in BALLS:
+        d = beh[nb]
+        if d["chain_after_ref"] or d["chain_other"]:
+            nr, no = len(d["chain_after_ref"]), len(d["chain_other"])
+            md.append(f"| {nb} | {np.mean(d['chain_after_ref']) if nr else math.nan:.1f} | {np.mean(d['chain_other']) if no else math.nan:.1f} | {nr / max(1, nr + no):.0%} |")
     md.append("")
     # chain comparison with scripted
     md.append("Chain length per tap (mean, grid boards):\n")
@@ -403,13 +436,14 @@ def main():
     md.append("")
 
     # where coins come from
-    md.append("Where the coins come from (share of all coins, grid boards):\n")
-    md.append("| tapper | pops | chain bonus | clear bonus |")
-    md.append("|---|---|---|---|")
+    md.append("Where the coins come from (median share per round, grid boards):\n")
+    md.append("| tapper | pops | chain bonus | clear bonus | rounds with a board clear |")
+    md.append("|---|---|---|---|---|")
     for t in T:
-        ids = [j for j in grid_ids if j in T[t]]
-        tot = sum(T[t][j]["earned"] for j in ids) or 1
-        md.append(f"| {t} | {sum(T[t][j]['pop'] for j in ids) / tot:.0%} | {sum(T[t][j]['chain'] for j in ids) / tot:.0%} | {sum(T[t][j]['clear'] for j in ids) / tot:.0%} |")
+        ids = [j for j in grid_ids if j in T[t] and T[t][j]["earned"] > 0]
+        sh = lambda k: float(np.median([T[t][j][k] / T[t][j]["earned"] for j in ids])) if ids else math.nan
+        clr = float(np.mean([T[t][j]["clears"] > 0 for j in ids])) if ids else math.nan
+        md.append(f"| {t} | {sh('pop'):.1%} | {sh('chain'):.1%} | {sh('clear'):.1%} | {clr:.0%} |")
     md.append("")
 
     # luck: variation across boards for the same build
