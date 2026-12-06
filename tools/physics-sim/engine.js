@@ -369,7 +369,9 @@ function updateTapCircles(sim, dt) {
 // ─── Mid-round purchases (store.js try* + main.js button handlers) ────────
 const upgradeCycle = sim => Math.floor(sim.st.totalBallsPurchased / COLOR_ORDER.length)
 export function ballCost(sim) { return ECON.ballCost ? ECON.ballCost(sim.st) : nextBallCost(sim.st) }
-export function nextBallColor(sim) { return COLOR_ORDER[sim.st.totalBallsPurchased % COLOR_ORDER.length] }
+// Buy order. Game (dev-ui-rebuild) alternates cool/warm; BUY_ORDER=old gives the old cool-then-warm order.
+export const BUY_ORDER = process.env.BUY_ORDER === 'old' ? COLOR_ORDER : ['violet', 'red', 'blue', 'orange', 'green', 'yellow']
+export function nextBallColor(sim) { return BUY_ORDER[sim.st.totalBallsPurchased % BUY_ORDER.length] }
 export function upgradeCost(sim, color, type) {
   if (ECON.upgradeCost) return ECON.upgradeCost(sim.st, color, type)
   return colorUpgradeCost(type, sim.st.colorBuckets[color][type + 'Level'] ?? 0, upgradeCycle(sim))
