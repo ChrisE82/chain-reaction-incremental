@@ -2541,6 +2541,12 @@ canvas.addEventListener('pointerdown', e => {
   playerTap(vx, vy)
 })
 
+// True while a tap circle is active, any ball is still animated, a chain is
+// open, or the board is refilling. Taps and refreshes are both refused then.
+function isBoardBusy() {
+  return tapCircles.length >= MAX_TAP_CLICKS || balls.some(isExplosivelyActive) || !!currentChain || refillInputLock > 0
+}
+
 // A player tap at world coordinates. Returns true if it fired.
 function playerTap(vx, vy) {
   if (introCompleting || introTweening) return false // no input during transition or zoom tween
@@ -2549,7 +2555,7 @@ function playerTap(vx, vy) {
   // is open. The currentChain check catches the brief window between the last
   // shrink finishing and endChain() running — prevents a queued tap from
   // counting as a fresh shot before the chain is fully resolved.
-  if (tapCircles.length >= MAX_TAP_CLICKS || balls.some(isExplosivelyActive) || currentChain || refillInputLock > 0) return false
+  if (isBoardBusy()) return false
   // Block taps when round clicks are exhausted (or round is over)
   if (!introMode && getRoundState().clicksLeft <= 0) return false
   try { getAudio() } catch (_) {}
@@ -2846,6 +2852,7 @@ devFeelResetBtn.addEventListener('click', () => {
 // Cached values — skip DOM writes when nothing changed (called every frame).
 let _prevClicks = -1, _prevRefreshes = -1, _prevGoal = -1, _prevRoundNum = -1
 let _prevGoalMet = null
+let _prevRefreshOff = null
 
 function updateRoundHUD() {
   const rd = getRoundState()
@@ -2861,9 +2868,10 @@ function updateRoundHUD() {
   if (rd.refreshesLeft !== _prevRefreshes) {
     hudRefreshesEl.textContent = rd.refreshesLeft
     btnRefresh.classList.toggle('last-one', rd.refreshesLeft === 1)
-    btnRefresh.disabled = rd.refreshesLeft <= 0
     _prevRefreshes = rd.refreshesLeft
   }
+  const refreshOff = rd.refreshesLeft <= 0 || rd.clicksLeft <= 0 || isBoardBusy()
+  if (refreshOff !== _prevRefreshOff) { btnRefresh.disabled = refreshOff; _prevRefreshOff = refreshOff }
   if (rd.goal   !== _prevGoal)     { hudGoalMaxEl.textContent  = fmt(rd.goal); _prevGoal = rd.goal }
   if (rd.number !== _prevRoundNum) { hudRoundNumEl.textContent = rd.number;    _prevRoundNum = rd.number }
 
@@ -2883,7 +2891,7 @@ function doManualRefresh() {
   if (getRoundState().clicksLeft <= 0) return    // round is ending; board must stay empty
   const rd = getRoundState()
   if (rd.refreshesLeft <= 0) return
-  if (refillInputLock > 0) return
+  if (isBoardBusy()) return                     // only when a tap is allowed: no refresh mid-chain or during refill
   setRoundState({ refreshesLeft: rd.refreshesLeft - 1 })
   cyclePlayerStarts       = 0
   cycleTriggerOccurrences = 0
