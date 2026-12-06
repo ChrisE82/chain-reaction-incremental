@@ -1,0 +1,58 @@
+{
+  "fingerprint": "bdb7f10d1801c09f",
+  "checkedAt": "2026-12-06T07:17:33.309Z",
+  "passed": true,
+  "bots": [
+    "patient/none",
+    "skilled/hint",
+    "skilled-chaos/random"
+  ],
+  "seeds": 50,
+  "seed0": 1000,
+  "rounds": 12,
+  "runs": 150,
+  "failures": 0,
+  "coverage": {
+    "accepted": {
+      "tap": 6507,
+      "refresh": 1259,
+      "continue": 994,
+      "ball": 985,
+      "upgrade": 4287,
+      "store.upgrade": 1244,
+      "store.relic": 362,
+      "store.special": 187,
+      "bank": 123,
+      "store.tapUp": 31,
+      "store.burn": 33,
+      "tapUp": 69
+    },
+    "rejected": {
+      "refresh": 6
+    },
+    "relics": {
+      "heatwave": 30,
+      "cramped": 34,
+      "cool_fusion": 16,
+      "glass": 38,
+      "lens": 30,
+      "chain_catalyst": 41,
+      "deep_freeze": 29,
+      "spillover": 26,
+      "monochrome": 29,
+      "crowd": 25,
+      "warm_fusion": 16,
+      "cool_order": 10,
+      "echo": 32,
+      "warm_order": 6
+    },
+    "specials": {
+      "nova": 33,
+      "dense": 38,
+      "anchor": 34,
+      "spark": 39,
+      "fuse": 43
+    }
+  },
+  "seconds": 181
+}

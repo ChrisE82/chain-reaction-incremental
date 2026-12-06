@@ -16,10 +16,15 @@
     "balance:physics": "node --import ./tools/physics-sim/register.mjs tools/physics-sim/run.js",
     "balance:parity": "node --import ./tools/physics-sim/register.mjs tools/physics-sim/parity.mjs",
     "playfab:setup": "node tools/setup-playfab-stats.mjs",
-    "security": "snyk test"
+    "security": "snyk test",
+    "ml:parity": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/parity.mjs",
+    "ml:bench": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/bench.mjs",
+    "ml:board": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/board.mjs",
+    "ml:tapenv": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/tapenv-server.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.0",
+    "playwright": "^1.65.2",
     "snyk": "^1",
     "vite": "^5.4.0"
   },
