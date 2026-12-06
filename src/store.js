@@ -24,6 +24,9 @@ const LEGACY_KEY  = 'cr_v2'   // read once on first launch for migration
 // else needs to change.
 
 export const COLOR_ORDER = ['violet', 'blue', 'green', 'yellow', 'orange', 'red']
+// Order new balls are bought in. Cool and warm alternate so neither group
+// gets more balls (and so more value from its relics) early in a run.
+export const BUY_ORDER = ['violet', 'red', 'blue', 'orange', 'green', 'yellow']
 
 export const COLOR_HEX = {
   violet: '#9900ff',   // deep neon purple
@@ -220,21 +223,21 @@ function _colorAllowed(state, c) {
 /** Index into the endless buy order of the next ball (skipping disallowed colors). */
 export function nextPurchaseIndex(state) {
   let i = state.totalBallsPurchased
-  for (let k = 0; k < COLOR_ORDER.length; k++, i++) if (_colorAllowed(state, COLOR_ORDER[i % COLOR_ORDER.length])) return i
+  for (let k = 0; k < BUY_ORDER.length; k++, i++) if (_colorAllowed(state, BUY_ORDER[i % BUY_ORDER.length])) return i
   return state.totalBallsPurchased
 }
 export function getNextPurchaseColor(state) {
-  return COLOR_ORDER[nextPurchaseIndex(state) % COLOR_ORDER.length]
+  return BUY_ORDER[nextPurchaseIndex(state) % BUY_ORDER.length]
 }
 
 // Returns progress through the current 7-color cycle.
 // ownedInCycle: Set of colors already bought this cycle (positions < position).
 export function getColorOrderProgress(state) {
   const total         = nextPurchaseIndex(state)
-  const cycle         = Math.floor(total / COLOR_ORDER.length)
-  const position      = total % COLOR_ORDER.length
-  const nextColor     = COLOR_ORDER[position]
-  const ownedInCycle  = new Set(COLOR_ORDER.slice(0, position))
+  const cycle         = Math.floor(total / BUY_ORDER.length)
+  const position      = total % BUY_ORDER.length
+  const nextColor     = BUY_ORDER[position]
+  const ownedInCycle  = new Set(BUY_ORDER.slice(0, position))
   return { cycle, position, nextColor, ownedInCycle }
 }
 
@@ -411,7 +414,7 @@ function migrateV2State(old) {
   // Reset buckets, then distribute owned balls across COLOR_ORDER.
   for (const c of COLOR_ORDER) st.colorBuckets[c] = newColorBucket()
   for (let i = 0; i < oldCount; i++) {
-    const colorKey = COLOR_ORDER[i % COLOR_ORDER.length]
+    const colorKey = BUY_ORDER[i % BUY_ORDER.length]
     st.colorBuckets[colorKey].ballsOwned++
   }
 
@@ -573,7 +576,7 @@ export function tryPurchaseNextBall() {
   if (state.coins < cost) return null
   state.coins -= cost
   const idx = nextPurchaseIndex(state)
-  const colorKey = COLOR_ORDER[idx % COLOR_ORDER.length]
+  const colorKey = BUY_ORDER[idx % BUY_ORDER.length]
   state.colorBuckets[colorKey].ballsOwned++
   state.totalBallsPurchased = idx + 1
   state.stats.current.ballsPurchased++
@@ -718,7 +721,7 @@ export function devFreeUpgradeClick(stat) {
 
 export function devFreeUnlockNextBall() {
   const idx = nextPurchaseIndex(state)
-  const colorKey = COLOR_ORDER[idx % COLOR_ORDER.length]
+  const colorKey = BUY_ORDER[idx % BUY_ORDER.length]
   state.colorBuckets[colorKey].ballsOwned++
   state.totalBallsPurchased = idx + 1
   saveState(state, true)
