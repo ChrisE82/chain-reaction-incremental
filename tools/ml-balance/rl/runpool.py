@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 from envpool import ROOT, OBS_DIM
-from model import TapPolicy, to_env_actions
+from model import TapPolicy, to_env_actions, make_policy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_POLICY = os.path.join(HERE, "..", "runs", "tap-v2", "policy.pt")
@@ -26,7 +26,7 @@ def load_tapper(path=DEFAULT_POLICY, device=None):
     dev = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(path, map_location=dev, weights_only=False)
     cfg = ck["config"]
-    net = TapPolicy(d=cfg["d"], layers=cfg["layers"]).to(dev).eval()
+    net = make_policy(cfg).to(dev).eval()
     net.load_state_dict(ck["model"])
     return net, cfg, dev
 

@@ -21,7 +21,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from envpool import EnvPool, ROOT, GLOBAL_FEATURES, BALL_FEATURES, MAX_BALLS  # noqa: E402
-from model import TapPolicy, to_env_actions, WAITS, N_FIXED  # noqa: E402
+from model import TapPolicy, to_env_actions, WAITS, N_FIXED, make_policy  # noqa: E402
 
 BALLS = [6, 12, 24, 48]
 LV = [0, 3, 6, 9]
@@ -66,7 +66,7 @@ def run_policy(policy_path, jobs, limits, servers, envs, greedy=False, seed=777,
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(policy_path, map_location=dev, weights_only=False)
     cfg = ck["config"]
-    net = TapPolicy(d=cfg["d"], layers=cfg["layers"]).to(dev).eval()
+    net = make_policy(cfg).to(dev).eval()
     net.load_state_dict(ck["model"])
     torch.manual_seed(seed)             # sampled actions, reproducible for a given job order
     pool = EnvPool(servers, envs, limits=limits, sampler=None)
@@ -128,6 +128,7 @@ def run_policy(policy_path, jobs, limits, servers, envs, greedy=False, seed=777,
                                    "clear": rd["clearBonusCoins"], "clears": rd["clears"], "pops": rd["pops"],
                                    "taps": rd["taps"], "refreshes": rd["refreshes"], "chains": rd["chains"],
                                    "frames": rd["frames"], "truncated": rd.get("truncated", False),
+                                   "trig": rd.get("trig"),
                                    "events": trace.pop(inf["job"], [])}
                 s = i // envs
                 if nxt[s] < len(per[s]):

@@ -19,8 +19,8 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from envpool import EnvPool, OBS_DIM  # noqa: E402
-from model import TapPolicy, to_env_actions  # noqa: E402
+from envpool import EnvPool, OBS_DIM, GLOBAL_FEATURES, BALL_FEATURES  # noqa: E402
+from model import TapPolicy, to_env_actions, make_policy  # noqa: E402
 
 DEFAULT_LIMITS = {"decisionFrames": 2, "reactionFrames": 6, "tapNoise": 2.0, "noiseScreen": True,
                   "maxRoundFrames": 0, "maxWaitFrames": 480, "autoSettle": True}
@@ -72,12 +72,12 @@ def main():
     else:
         cfg = {"limits": {**DEFAULT_LIMITS, **json.loads(a.limits)},
                "sampler": {**DEFAULT_SAMPLER, **json.loads(a.sampler)},
-               "d": a.d, "layers": a.layers, "seed": 1}
+               "d": a.d, "layers": a.layers, "seed": 1, "obs_layout": [GLOBAL_FEATURES, BALL_FEATURES]}
         with open(os.path.join(a.run, "config.json"), "w") as f:
             json.dump({**cfg, "args": vars(a)}, f, indent=2)
 
     torch.manual_seed(cfg["seed"])
-    net = TapPolicy(d=cfg["d"], layers=cfg["layers"]).to(dev)
+    net = make_policy(cfg).to(dev)
     opt = torch.optim.Adam(net.parameters(), lr=a.lr, eps=1e-5)
     update, env_steps, rounds_total, launches, wall = 0, 0, 0, 0, 0.0
     if state:

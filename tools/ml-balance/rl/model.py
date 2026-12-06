@@ -20,18 +20,28 @@ N_ACT = N_FIXED + MAX_BALLS
 OFF_MAX = 2.0                      # offset limit, tap radii
 
 
-def split_obs(obs):
-    g = obs[:, :GLOBAL_FEATURES]
-    b = obs[:, GLOBAL_FEATURES:].reshape(-1, MAX_BALLS, BALL_FEATURES)
+# Raw observation layout comes from envpool (tapenv.js). A policy may use a prefix of it:
+# tap-v2 and tap-run were trained on 16 globals x 20 ball features, tap-v3 on 17 x 24.
+# Features are only ever appended, so an older policy reads the same numbers it trained on.
+OLD_LAYOUT = (16, 20)
+
+
+def split_obs(obs, layout=(GLOBAL_FEATURES, BALL_FEATURES)):
+    gl, bl = layout
+    g = obs[:, :gl]
+    b = obs[:, GLOBAL_FEATURES:].reshape(-1, MAX_BALLS, BALL_FEATURES)[..., :bl]
     return g, b
 
 
-def action_mask(obs):
-    g, b = split_obs(obs)
+def make_policy(cfg):
+    return TapPolicy(d=cfg["d"], layers=cfg["layers"], layout=tuple(cfg.get("obs_layout", OLD_LAYOUT)))
+
+
+def action_mask(g, b):
     used = b[..., 0] > 0.5
     can_tap = (g[:, 5] > 0.5).unsqueeze(1)
     can_ref = g[:, 6] > 0.5
-    m = torch.ones(obs.shape[0], N_ACT, dtype=torch.bool, device=obs.device)
+    m = torch.ones(g.shape[0], N_ACT, dtype=torch.bool, device=g.device)
     m[:, len(WAITS)] = can_ref
     m[:, N_FIXED:] = used & can_tap
     # patience used up: no more waiting while a tap is possible
@@ -40,10 +50,11 @@ def action_mask(obs):
 
 
 class TapPolicy(nn.Module):
-    def __init__(self, d=128, layers=2, heads=4):
+    def __init__(self, d=128, layers=2, heads=4, layout=(GLOBAL_FEATURES, BALL_FEATURES)):
         super().__init__()
-        gdim = GLOBAL_FEATURES + 1      # + ball count
-        self.ball_in = nn.Sequential(nn.Linear(BALL_FEATURES, d), nn.GELU(), nn.Linear(d, d))
+        self.layout = tuple(layout)
+        gdim = self.layout[0] + 1      # + ball count
+        self.ball_in = nn.Sequential(nn.Linear(self.layout[1], d), nn.GELU(), nn.Linear(d, d))
         self.glob_in = nn.Sequential(nn.Linear(gdim, d), nn.GELU(), nn.Linear(d, d))
         enc = nn.TransformerEncoderLayer(d, heads, 2 * d, dropout=0.0, batch_first=True, norm_first=True, activation="gelu")
         self.enc = nn.TransformerEncoder(enc, layers, enable_nested_tensor=False)
@@ -55,7 +66,7 @@ class TapPolicy(nn.Module):
         self.off_logstd = nn.Parameter(torch.full((2,), -1.0))
 
     def forward(self, obs):
-        g, b = split_obs(obs)
+        g, b = split_obs(obs, self.layout)
         used = b[..., 0] > 0.5
         cnt = used.float().sum(1, keepdim=True) / MAX_BALLS
         gg = torch.cat([g, cnt], 1)
@@ -70,7 +81,7 @@ class TapPolicy(nn.Module):
         h = self.trunk(torch.cat([mean, mx, gg], 1))
         bh = self.ball_head(x)
         logits = torch.cat([self.fixed_head(h), bh[..., 0]], 1)
-        logits = logits.masked_fill(~action_mask(obs), -1e9)
+        logits = logits.masked_fill(~action_mask(g, b), -1e9)
         off_mu = torch.tanh(bh[..., 1:]) * OFF_MAX     # [B, 64, 2]
         return logits, off_mu, self.value_head(h).squeeze(-1)
 

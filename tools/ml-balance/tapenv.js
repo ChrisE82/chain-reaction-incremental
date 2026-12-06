@@ -22,9 +22,10 @@ import { VIRTUAL_W, BALL_RADIUS } from '../../src/rules.js'
 export const MAX_BALLS = 64
 const BALL_TYPES = ['normal', 'dense', 'nova', 'anchor', 'spark', 'fuse']
 const STATES = ['idle', 'expanding', 'holding', 'shrinking', 'gone']   // gone = done/respawning
-export const BALL_FEATURES = 20
-export const GLOBAL_FEATURES = 16
+export const BALL_FEATURES = 24
+export const GLOBAL_FEATURES = 17
 export const OBS_DIM = GLOBAL_FEATURES + MAX_BALLS * BALL_FEATURES
+const LOOKAHEAD_FRAMES = [30, 60, 120, 240]
 
 export const DEFAULT_LIMITS = {
   decisionFrames: 2,   // frames between decisions (2 = 30 decisions/s at 60 fps); also the 'wait' unit
@@ -53,10 +54,14 @@ function mrand(state) {           // mulberry32 on a one-element Uint32Array
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
-/** sampler: { minBalls 6, maxBalls 48, maxLevel 10, pUniform .4, pPerColor .4 (rest: specialized) } */
+/** sampler: { minBalls 6, maxBalls 48, maxLevel 10, pUniform .4, pPerColor .4 (rest: specialized),
+ *            pEarly 0, earlyMaxBalls 14, earlyMaxLevel 3 } */
 export function sampleBoard(sampler, state, seed) {
   const r = () => mrand(state), ri = (a, b) => a + Math.floor(r() * (b - a + 1))
-  const minB = sampler.minBalls ?? 6, maxB = sampler.maxBalls ?? 48, maxL = sampler.maxLevel ?? 10
+  let minB = sampler.minBalls ?? 6, maxB = sampler.maxBalls ?? 48, maxL = sampler.maxLevel ?? 10
+  // pEarly: share of early-game boards (few balls, low levels), where full runs are decided
+  const early = (sampler.pEarly ?? 0) > 0 && r() < sampler.pEarly
+  if (early) { maxB = sampler.earlyMaxBalls ?? 14; maxL = sampler.earlyMaxLevel ?? 3 }
   const ballCount = ri(minB, maxB)
   const pU = sampler.pUniform ?? 0.4, pC = sampler.pPerColor ?? 0.4
   const u = r(), levels = {}
@@ -71,7 +76,7 @@ export function sampleBoard(sampler, state, seed) {
     const c = COLOR_ORDER[ri(0, COLOR_ORDER.length - 1)]
     levels[c] = Object.fromEntries(STATS.map(k => [k, r() < 0.6 ? ri(4, maxL) : levels.all[k]]))
   }
-  return { ...(sampler.base ?? {}), seed, ballCount, levels, _mode: mode }
+  return { ...(sampler.base ?? {}), seed, ballCount, levels, _mode: early ? 'early-' + mode : mode }
 }
 
 function gauss(sim) {
@@ -85,7 +90,7 @@ function roundBreakdown(sim) {
     round: sim.st.round.number, earned: rs.popCoins + rs.chainBonusCoins + rs.clearBonusCoins + rs.bankBonus,
     popCoins: rs.popCoins, chainBonusCoins: rs.chainBonusCoins, clearBonusCoins: rs.clearBonusCoins, bankBonus: rs.bankBonus,
     taps: rs.taps, refreshes: rs.refreshes, clears: rs.clears, pops: rs.pops, chains: [...rs.chains],
-    frames: sim.frame - rs.startFrame, banked: rs.bankedEarly,
+    frames: sim.frame - rs.startFrame, banked: rs.bankedEarly, trig: { ...rs.trig },
   }
 }
 
@@ -192,6 +197,8 @@ export class TapEnv {
       sim.chain ? sim.chain.index / 32 : 0,
       (sim.frame - sim.rs.startFrame) / (this.limits.maxRoundFrames > 0 ? this.limits.maxRoundFrames : 3600),
       this.limits.maxWaitFrames > 0 ? Math.min(1, this.waited / this.limits.maxWaitFrames) : 0,
+      // 16: elapsed round time, log scale (global 14 is kept as-is for older policies; it grows past 1 after 60 s)
+      Math.log1p((sim.frame - sim.rs.startFrame) / 60) / Math.log1p(600),
     ]
     for (let i = 0; i < GLOBAL_FEATURES; i++) out[off + i] = g[i]
     let p = off + GLOBAL_FEATURES
@@ -217,11 +224,13 @@ export class TapEnv {
       out[p + 13] = BALL_TYPES.indexOf(b.ballType) / 5
       out[p + 14] = b.growMs / 1000
       out[p + 15] = b.drifting ? 1 : 0
-      // straight-line look-ahead a player sees from the motion: position in 0.5 s and 1 s
+      // straight-line look-ahead with wall bounces: position in 0.5, 1, 2 and 4 s
+      // (2 s and 4 s cover a blast's grow + hold time, so the policy can see which
+      // balls will drift into a blast while it holds)
       const moving = b.state === 'idle' || b.drifting
       const r = BALL_RADIUS
-      for (let k = 0; k < 2; k++) {
-        const t = moving ? (k + 1) * 30 : 0          // frames (vx, vy are per 60 fps frame)
+      for (let k = 0; k < LOOKAHEAD_FRAMES.length; k++) {
+        const t = moving ? LOOKAHEAD_FRAMES[k] : 0  // frames (vx, vy are per 60 fps frame)
         out[p + 16 + 2 * k] = foldPos(b.x + b.vx * t, 0, r, W - r) / W
         out[p + 17 + 2 * k] = foldPos(b.y + b.vy * t, 0, r, H - r) / H
       }

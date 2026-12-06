@@ -12,7 +12,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))   # repo root
-GLOBAL_FEATURES, BALL_FEATURES, MAX_BALLS = 16, 20, 64
+GLOBAL_FEATURES, BALL_FEATURES, MAX_BALLS = 17, 24, 64   # raw observation layout (tapenv.js)
 OBS_DIM = GLOBAL_FEATURES + MAX_BALLS * BALL_FEATURES
 
 

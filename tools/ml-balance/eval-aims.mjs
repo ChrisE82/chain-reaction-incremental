@@ -33,7 +33,7 @@ for (const job of jobs) {
   lines.push(JSON.stringify({
     id: job.id, earned: rs.popCoins + rs.chainBonusCoins + rs.clearBonusCoins + rs.bankBonus,
     pop: rs.popCoins, chain: rs.chainBonusCoins, clear: rs.clearBonusCoins, clears: rs.clears, pops: rs.pops,
-    taps: rs.taps, refreshes: rs.refreshes, chains: rs.chains, frames: sim.frame - rs.startFrame, ms: Date.now() - t0,
+    taps: rs.taps, refreshes: rs.refreshes, chains: rs.chains, frames: sim.frame - rs.startFrame, ms: Date.now() - t0, trig: rs.trig,
   }))
 }
 writeFileSync(outPath, lines.join('\n') + '\n')

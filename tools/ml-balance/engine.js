@@ -75,6 +75,7 @@ function emptyRoundStats(sim) {
     startCoins: sim.st.coins, startFrame: sim.frame, taps: 0, pops: 0, popCoins: 0,
     chainBonusCoins: 0, clearBonusCoins: 0, clears: 0, refreshes: 0, chains: [],
     spentMid: 0, spentStore: 0, bankedEarly: false, bankBonus: 0,
+    trig: { tapGrow: 0, tapHold: 0, ballGrow: 0, ballHold: 0 },
   }
 }
 
@@ -291,13 +292,17 @@ function endChain(sim) {
   }
 }
 
-function triggerBall(sim, b) {
+// how: which kind of blast set the ball off, for the chain-planning diagnostic only
+// ('tapGrow'/'tapHold' = the tap circle while growing/at full size, 'ballGrow'/'ballHold' = a ball's blast).
+// A trigger by a full-size (holding) blast means the ball moved into it after it stopped growing.
+function triggerBall(sim, b, how) {
   if (b.state !== 'idle') return
   if (sim.chain) {
     const key = b.id + ':' + b.spawnGen
     if (sim.chain.triggered[key]) return
     sim.chain.triggered[key] = 1
   }
+  if (how) sim.rs.trig[how]++
   sim.wasBoardActive = true
   b.state = 'expanding'; b.expTimer = 0; b.curRadius = 0
   b.drifting = !!SpecialBallDefs[b.ballType]?.drift
@@ -336,7 +341,7 @@ function updateTapCircles(sim, dt) {
       for (const b of sim.balls) {
         if (b.state !== 'idle' || getSpawnScale(b) < 0.8) continue
         const dx = b.x - tc.x, dy = b.y - tc.y
-        if (Math.sqrt(dx * dx + dy * dy) < tc.curRadius + b.collisionRadius) triggerBall(sim, b)
+        if (Math.sqrt(dx * dx + dy * dy) < tc.curRadius + b.collisionRadius) triggerBall(sim, b, tc.state === 'holding' ? 'tapHold' : 'tapGrow')
       }
     }
   }
@@ -376,10 +381,9 @@ export function tap(sim, x, y) {
 }
 export const tapReach = sim => clickStats(sim.st.clicks).tapRadius
 
-/** doManualRefresh() guard. Note: the game allows a refresh while a chain is running. */
+/** doManualRefresh() guard: a refresh is allowed only when a tap would be (no chain, no animation, no refill). */
 export function canRefresh(sim) {
-  const rd = sim.st.round
-  return sim.phase === 'round' && rd.clicksLeft > 0 && rd.refreshesLeft > 0 && sim.refillLock <= 0
+  return canTap(sim) && sim.st.round.refreshesLeft > 0
 }
 export function refresh(sim) {
   const ok = canRefresh(sim)
@@ -646,7 +650,7 @@ export function step(sim) {
   for (const src of trig) {
     for (const b of idle) {
       const dx = b.x - src.x, dy = b.y - src.y
-      if (Math.sqrt(dx * dx + dy * dy) < src.curRadius + b.collisionRadius) triggerBall(sim, b)
+      if (Math.sqrt(dx * dx + dy * dy) < src.curRadius + b.collisionRadius) triggerBall(sim, b, src.state === 'holding' ? 'ballHold' : 'ballGrow')
     }
   }
 

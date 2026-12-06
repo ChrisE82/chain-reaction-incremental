@@ -23,7 +23,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from envpool import OBS_DIM  # noqa: E402
-from model import TapPolicy, to_env_actions  # noqa: E402
+from model import TapPolicy, to_env_actions, make_policy  # noqa: E402
 from runpool import RunPool  # noqa: E402
 from train_tap import atomic_save  # noqa: E402
 
@@ -90,7 +90,7 @@ def main():
         cfg["init_update"] = init.get("update")
         with open(os.path.join(a.run, "config.json"), "w") as f:
             json.dump({**{k: v for k, v in cfg.items()}, "args": vars(a)}, f, indent=2, default=str)
-    net = TapPolicy(d=cfg["d"], layers=cfg["layers"]).to(dev)
+    net = make_policy(cfg).to(dev)
     opt = torch.optim.Adam(net.parameters(), lr=a.lr, eps=1e-5)
     update, env_steps, rounds_total, launches, wall = 0, 0, 0, 0, 0.0
     if state:

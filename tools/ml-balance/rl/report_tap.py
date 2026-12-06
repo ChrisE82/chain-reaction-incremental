@@ -140,6 +140,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--run", default="tools/ml-balance/runs/tap-v1")
     p.add_argument("--results", default=None)
+    p.add_argument("--extra", action="append", default=[], help="label=results.json: add that run's learned tapper to the chain-planning table")
     a = p.parse_args()
     res = json.load(open(a.results or os.path.join(a.run, "eval", "results.json")))
     T = res["tappers"]
@@ -458,6 +459,45 @@ def main():
     for t in emap:
         md.append(f"| {t} | " + " | ".join(f"{np.median(cvs[(t, n)]):.2f}" for n in BALLS) + " |")
     md.append("")
+
+    # chain planning: did balls move into blasts that had already reached full size?
+    extra = {}
+    for spec in a.extra:
+        lab, path = spec.split("=", 1)
+        extra[lab] = json.load(open(path))["tappers"]["learned"]
+    TT = {("learned" if t == "learned" else t): T[t] for t in T if not t.startswith("learned-")}
+    TT.update(extra)
+    if any(r.get("trig") for t in TT.values() for r in t.values()):
+        md.append("## 6. Chain planning: do balls drift into blasts that are already holding?
+")
+        md.append("Every ball set off in a chain is counted by what hit it: a blast that was still growing (the ball was already close) "
+                  "or a blast that had reached full size and was holding (the ball moved into it). A high holding share means the chain "
+                  "was set up so balls travel into holds, the way a planning human plays. Grid boards; share of all triggers.
+")
+        md.append("| tapper | " + " | ".join(f"{n} balls" for n in BALLS) + " | all | of ball-blast triggers only |")
+        md.append("|---|" + "---|" * (len(BALLS) + 2))
+        plan_share = {}
+        for t, R in TT.items():
+            def tot(sel):
+                c = defaultdict(float)
+                for j in sel:
+                    for k, v in (R[j].get("trig") or {}).items():
+                        c[k] += v
+                return c
+            row = []
+            for n in BALLS:
+                c = tot([j for j in grid_ids if j.startswith(f"g|{n}|") and j in R])
+                al = sum(c.values())
+                row.append(f"{(c['tapHold'] + c['ballHold']) / al:.0%}" if al else "–")
+            c = tot([j for j in grid_ids if j in R])
+            al, bl = sum(c.values()), c["ballGrow"] + c["ballHold"]
+            hs = (c["tapHold"] + c["ballHold"]) / al if al else math.nan
+            plan_share[t] = hs
+            md.append(f"| {t} | " + " | ".join(row) + f" | {hs:.0%} | {c['ballHold'] / bl:.0%} |" if bl else f"| {t} | " + " | ".join(row) + " | – | – |")
+        md.append("")
+        if "learned" in plan_share and "skilled" in plan_share:
+            findings.append(f"Chain planning: {plan_share['learned']:.0%} of the learned tapper's triggers come from balls moving into a full-size (holding) blast, "
+                            f"vs {plan_share['skilled']:.0%} for the scripted skilled bot (section 6).")
 
     # training curve
     log_path = os.path.join(a.run, "log.csv")
