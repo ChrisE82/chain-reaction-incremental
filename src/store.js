@@ -332,7 +332,6 @@ function defaultState() {
     burnCount:           0,    // # of Burn uses this run
     prestigeCount:       0,
     autoUpgradeEnabled:  false,
-    introComplete:       false,
     firstBallCueShown:   false,
     round:               defaultRound(),
     stats: {
@@ -363,7 +362,7 @@ function mergeState(saved) {
 
   if (!saved.round) {
     // Pre-roguelite save: reset run state to a clean round-1 start.
-    // Preserve introComplete / firstBallCueShown so the intro isn't shown again.
+    // Preserve firstBallCueShown so the first-ball cue isn't shown again.
     merged.coins               = 0
     merged.totalCoins          = 0
     merged.colorBuckets        = defaultRunColorBuckets()
@@ -400,7 +399,6 @@ function migrateV2State(old) {
   st.totalCoins     = old.totalCoins     ?? 0
   st.prestigeCount  = old.prestigeCount  ?? 0
   st.autoUpgradeEnabled = old.autoUpgradeEnabled ?? false
-  st.introComplete  = old.introComplete  ?? false
   st.firstBallCueShown  = old.firstBallCueShown  ?? false
   st.stats          = { ...st.stats, ...(old.stats ?? {}) }
 
@@ -617,16 +615,6 @@ export function tryUpgradeClick(stat) {
 
 export function setAutoUpgrade(enabled) {
   state.autoUpgradeEnabled = state.prestigeCount > 0 ? enabled : false
-  saveState(state, true)
-}
-
-export function setIntroComplete() {
-  state.introComplete = true
-  saveState(state, true)
-}
-
-export function devResetIntro() {
-  state.introComplete = false
   saveState(state, true)
 }
 

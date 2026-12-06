@@ -11,7 +11,7 @@ import {
   chainEndBonus, getChainMultiplier,
   getNextPurchaseColor, getColorOrderProgress, getColorBucket,
   setAutoUpgrade, flushSave, setCloudSaveHook,
-  setIntroComplete, devResetIntro, setFirstBallCueShown,
+  setFirstBallCueShown,
   devAddCoins, devAddPrestige, devReset,
   devFreeColorUpgrade, devFreeUpgradeClick, devFreeUnlockNextBall,
   // ── Round/run system ──
@@ -41,7 +41,7 @@ import '@fontsource/orbitron/700.css'
 import '@fontsource/orbitron/900.css'
 import { renderUpgradeGrid, renderTapGrid, refreshAffordability, renderRelicStrip, hideTip,
          relicParts, relicSvg, rarityOf, colorName, STAT_LABEL, markSuggestion } from './ui/shopGrid.js'
-import { getAudio, playTrigger, playIntroBuildup, playRumble, playBirthPop } from './engine/audio.js'
+import { getAudio, playTrigger } from './engine/audio.js'
 import { rs } from './engine/renderState.js'
 import {
   spawnPopRing, updatePopRings, drawPopRings,
@@ -91,8 +91,6 @@ const devResetBtn     = document.getElementById('dev-reset')
 const devPrestigeBtn  = document.getElementById('dev-prestige')
 const debugOverlay    = document.getElementById('debug-overlay')
 
-// ── Intro ──
-const devResetIntroBtn    = document.getElementById('dev-reset-intro')
 const devFreeUpgradesBtn  = document.getElementById('dev-free-upgrades')
 
 // ── Dev feel-tuning sliders ──
@@ -217,7 +215,7 @@ function calcUnits() {
   const topH   = topBarEl.getBoundingClientRect().height
   const docked = isDocked()
   const botH   = !docked && qbBar ? qbBar.getBoundingClientRect().height : 0
-  const rightW = docked && !document.body.classList.contains('intro-active') ? shopPanel.getBoundingClientRect().width : 0
+  const rightW = docked ? shopPanel.getBoundingClientRect().width : 0
   document.documentElement.style.setProperty('--hud-top', topH + 'px')
   const pad    = Math.round(Math.min(W, H) * 0.012)
   const availW = Math.max(50, W - rightW - pad * 2)
@@ -294,7 +292,7 @@ function getArenaScale(n) {
   return s * V2_DENSITY_SCALE * relicBoardMult(getState()?.relics)
 }
 
-let currentArenaScale = 1   // lerps toward target each frame; snapped on init & intro-end
+let currentArenaScale = 1   // lerps toward target each frame; snapped on init
 let arenaW = VIRTUAL_W      // world width in virtual units  (updated every frame)
 let arenaH = VIRTUAL_H      // world height in virtual units (updated every frame)
 
@@ -348,36 +346,6 @@ let wasBoardActiveSinceLastKickstart = false
 let cyclePlayerStarts       = 0   // valid player taps (not UI, not auto, not refill)
 let cycleTriggerOccurrences = 0   // every ball pop, including re-triggers after respawn
 let cycleBaseEarned         = 0   // coins from b.value only (no chain-end bonuses)
-
-// ─── Intro mode ───────────────────────────────────────────────────────────
-// Separate from real-game state. Intro balls, intro coins, and intro chains
-// never touch the persistent save. introComplete is the only flag that saves.
-
-const INTRO_BALL_COUNT      = 20
-const INTRO_RUMBLE_DURATION = 900    // ms — balls glow/shake before pulling inward
-const INTRO_SUCK_DURATION   = 2400   // ms — balls spiral into bright central attractor
-const INTRO_BIRTH_DURATION  = 2200   // ms — proto-sphere settles into the real ball
-
-// Slow, readable expansion so players can clearly watch every chain reaction.
-// Active cycle = growMs + holdMs + shrinkMs = 520+1300+320 = 2140 ms.
-// respawnMs 3200 >> 2140, so no ball can re-enter while another still holds.
-const INTRO_STATS = {
-  speed:     0.44,   // vs base 0.30 — noticeably faster but not frantic
-  maxRadius: 18,     // vs base 15 — bigger expansion area
-  growMs:    520,    // slow, visible grow
-  holdMs:    1300,   // very long hold — the expansion is the whole show
-  shrinkMs:  320,    // slow shrink too
-  respawnMs: 3200,   // safely > active cycle to prevent infinite chains
-}
-
-let introMode            = false  // true while power-preview is active
-let introCoins           = 0      // visual-only coin counter; discarded on finish
-let introReadyToComplete = false  // a chain of 5+ was achieved
-let introCompleting      = false  // transition animation is running
-let introTweening        = false  // post-intro zoom tween: ball pinned to world centre
-let introTransTimer      = 0      // ms elapsed in transition
-let introTransScale      = 1      // [1→0] scales all ball radii during animation
-let introBirthPopPlayed  = false  // ensures the collapse-pop fires exactly once
 
 // ─── Auto-upgrade ─────────────────────────────────────────────────────────
 // Only active when prestigeCount > 0 AND autoUpgradeEnabled === true.
@@ -458,8 +426,7 @@ function startChain() {
 
 function endChain() {
   if (!currentChain) return
-  // Intro: skip saving chain stats and tutorial hooks
-  if (!introMode) {
+  {
     const chainLen   = currentChain.index
     const chainCoins = currentChain.coins
     const chainBase  = currentChain.chainContrib   // weighted sum for bonus calc
@@ -476,13 +443,13 @@ function endChain() {
     onChainEnd(chainLen, chainCoins + bonus, getState().coins, balls.length)
   }
   currentChain = null
-  if (!introMode) checkFirstBallCue()
+  checkFirstBallCue()
 
   // Fire deferred round-end once the last chain fully resolves.
   // Force-shrink any idle balls still on the board so the overlay never
   // appears over full-sized balls. _waitingForRoundEnd (checked in update())
   // then calls endRound() once every shrink + tap-circle visual finishes.
-  if (_pendingRoundEnd) {  // !introMode redundant: _pendingRoundEnd is only ever set inside !introMode
+  if (_pendingRoundEnd) {
     _pendingRoundEnd = false
     for (const b of balls) {
       if (b.state === 'idle') {
@@ -493,12 +460,6 @@ function endChain() {
       }
     }
     _waitingForRoundEnd = true
-    return
-  }
-
-  // Intro: start the black-hole transition once the qualifying chain is done
-  if (introMode && introReadyToComplete && !introCompleting) {
-    startIntroTransition()
   }
 }
 
@@ -706,40 +667,6 @@ function makeBall(colorKey, ballType = 'normal') {
   }
 }
 
-// ─── Intro ball factory ───────────────────────────────────────────────────
-function makeIntroBall(i) {
-  const colorKey = COLOR_ORDER[i % COLOR_ORDER.length]
-  const r        = BALL_RADIUS
-  const angle    = Math.random() * Math.PI * 2
-  return {
-    id:          nextBallId++,
-    spawnGen:    1,
-    x:           r + Math.random() * (arenaW - r * 2),
-    y:           r + Math.random() * (arenaH - r * 2),
-    vx:          Math.cos(angle) * INTRO_STATS.speed,
-    vy:          Math.sin(angle) * INTRO_STATS.speed,
-    color:       COLOR_HEX[colorKey],
-    lightColor:  lighten(COLOR_HEX[colorKey]),   // precomputed — avoids per-frame hex parse
-    colorKey,
-    state:       'idle',
-    expTimer:    0,
-    curRadius:   0,
-    baseRadius:      r,
-    collisionRadius: BALL_COLLISION_RADIUS,
-    flash: 0, sqx: 1, sqy: 1,
-    wigAmp: 0, wigTimer: 0, wigAngle: 0,
-    spawnInTimer: -1, spawnInDelay: 0,
-    value:     EconomyConfig.baseCoinValue,
-    maxRadius: INTRO_STATS.maxRadius,
-    growMs:      INTRO_STATS.growMs,
-    holdMs:      INTRO_STATS.holdMs,
-    shrinkMs:    INTRO_STATS.shrinkMs,
-    respawnMs:   INTRO_STATS.respawnMs,
-    respawnTimer: 0,
-    isIntro:     true,
-  }
-}
-
 // ─── Wiggle ───────────────────────────────────────────────────────────────
 function applyWiggle(obj, angle, amp) {
   obj.wigAmp   = amp
@@ -788,13 +715,13 @@ function triggerBall(b, src) {
   }
 
   wasBoardActiveSinceLastKickstart = true
-  if (!introMode) { fbLastPopVX = b.x; fbLastPopVY = b.y }
+  fbLastPopVX = b.x; fbLastPopVY = b.y
   b.state     = 'expanding'
   b.expTimer  = 0
   b.curRadius = 0
   // Triggered balls stop, except special balls marked `drift` (e.g. Spark), which
   // keep moving while they grow and hold and sweep a trail across the board.
-  b.drifting = !introMode && !!SpecialBallDefs[b.ballType]?.drift
+  b.drifting = !!SpecialBallDefs[b.ballType]?.drift
   if (!b.drifting) { b.vx = 0; b.vy = 0 }
   b.flash = 1.0
 
@@ -804,20 +731,13 @@ function triggerBall(b, src) {
   // popping 3/3 feels as impactful as popping 30/30.
   const _pct = Math.min((chainIndex + 1) / Math.max(balls.length, 1), 1.0)
   spawnPopRing(b.x, b.y, b.color, b.baseRadius * 1.5, b.maxRadius * (2.2 + _pct * 0.8), chainIndex, _pct)
-  const coins = introMode ? b.value : Math.round(b.value * relicFx().coinMult)
+  const coins = Math.round(b.value * relicFx().coinMult)
   if (currentChain) {
     currentChain.index++
     currentChain.coins        += coins
     currentChain.chainContrib += b.value   // chainPowerMult removed (prestige relic)
-    // Intro: flag ready-to-complete once any chain reaches length 5
-    if (introMode && !introReadyToComplete && currentChain.index >= 5) {
-      introReadyToComplete = true
-    }
   }
-  // Intro: show visual coin labels but don't write to save
-  if (introMode) {
-    introCoins += coins
-  } else {
+  {
     addCoins(coins)
     recordBallPopped(b.colorKey, coins, /* isManual: */ !src?.colorKey)
     cycleTriggerOccurrences++   // every pop counts, including re-triggers after respawn
@@ -849,7 +769,7 @@ function triggerAtPoint(vx, vy) {
   vx = Math.max(r, Math.min(arenaW - r, vx))
   vy = Math.max(r, Math.min(arenaH - r, vy))
 
-  if (!introMode) {
+  {
     cyclePlayerStarts++; recordManualClick(); onTapStart(vx, vy, balls.length)
     // Decrement click counter; queue round-end once clicks are exhausted
     const rd = getRoundState()
@@ -968,11 +888,10 @@ function loop(ts) {
   // Gamepad navigation tick
   updateGamepad(dt)
 
-  // Lerp arena scale toward target (ball-count driven; intro uses INTRO_BALL_COUNT).
+  // Lerp arena scale toward target (ball-count driven).
   {
-    const target = getArenaScale(introMode ? INTRO_BALL_COUNT : effectiveBallCount(getState()))
+    const target = getArenaScale(effectiveBallCount(getState()))
     currentArenaScale += (target - currentArenaScale) * Math.min(1, dt * 0.004)
-    if (introTweening && Math.abs(currentArenaScale - target) < 0.008) introTweening = false
   }
   arenaW = VIRTUAL_W * currentArenaScale
   arenaH = gamePlayH * currentArenaScale
@@ -999,20 +918,11 @@ function loop(ts) {
   // a bigger dt, so physics and collisions are identical to 1× (no tunnelling).
   // Holding right-click adds ×4 on top, but only while lining up a shot.
   update(dt)
-  if (!introMode) {
+  {
     for (let i = 1; i < gameSpeed; i++) update(dt)
     if (fastForwardHeld) {
       for (let i = gameSpeed; i < gameSpeed * FAST_FORWARD_STEPS && canFastForward(); i++) update(dt)
     }
-  }
-
-  // During the intro-to-game zoom tween, pin the first ball to the current world
-  // centre. The camera already maps (arenaW/2, arenaH/2) to screen centre, so this
-  // makes the zoom look like pure scale — no lateral drift of the ball.
-  if (introTweening && balls.length > 0) {
-    balls[0].x = arenaW / 2
-    balls[0].y = arenaH / 2
-    // vx/vy are left untouched so the ball moves naturally once the tween ends
   }
 
   // Camera: maps world space (0..arenaW × 0..arenaH) into virtual space (0..VIRTUAL_W × 0..gamePlayH).
@@ -1021,7 +931,7 @@ function loop(ts) {
   ctx.save()
   ctx.scale(cameraS, cameraS)
   // Screen shake — random offset in world space, decays within a few frames
-  if (chainShakeAmt > 0 && !introCompleting) {
+  if (chainShakeAmt > 0) {
     ctx.translate(
       (Math.random() - 0.5) * 2 * chainShakeAmt,
       (Math.random() - 0.5) * 2 * chainShakeAmt
@@ -1033,7 +943,6 @@ function loop(ts) {
   drawTapCircles()
   drawPopRings()
   drawParticles()
-  if (introCompleting) drawIntroTransition()
 
   ctx.restore()   // camera
 
@@ -1121,9 +1030,7 @@ function refillAllOwnedBalls() {
   const fx = relicFx()
   sorted.forEach((b, i) => {
     let stats
-    if (b.isIntro) {
-      stats = INTRO_STATS
-    } else {
+    {
       const bkt  = relicBucket(st, b.colorKey)
       stats       = applyRelicStats(statsFromBucket(bkt), b.colorKey, st, bkt)
       stats.speed     *= fx.speedMult
@@ -1168,16 +1075,9 @@ function refillAllOwnedBalls() {
 
 // ─── Update ───────────────────────────────────────────────────────────────
 function update(dt) {
-  // Black-hole transition overrides normal physics entirely
-  if (introCompleting) {
-    updateParticles(dt)   // let existing burst particles fade out
-    updateIntroTransition(dt)
-    return
-  }
-
   // True for the entire window between "last click used" and "new round starts".
   // Covers _pendingRoundEnd, _waitingForRoundEnd, and the post-clear pause delay.
-  const roundEnding = !introMode && getRoundState().clicksLeft <= 0
+  const roundEnding = getRoundState().clicksLeft <= 0
 
   const r      = BALL_RADIUS
   const dtNorm = dt / (1000 / 60)           // 1.0 at 60 fps — normalises velocity to per-frame-at-60
@@ -1191,7 +1091,7 @@ function update(dt) {
       if (roundEnding) continue
       b.respawnTimer -= dt
       if (b.respawnTimer <= 0) {
-        const stats = b.isIntro ? INTRO_STATS : getDerivedBallStats(getState(), b.colorKey)
+        const stats = getDerivedBallStats(getState(), b.colorKey)
         const angle = rng() * Math.PI * 2
         b.x  = r + rng() * (arenaW - r * 2)
         b.y  = r + rng() * (arenaH - r * 2)
@@ -1297,7 +1197,7 @@ function update(dt) {
     // If the outer condition passed, every ball must be in 'respawning' or 'done'
     // (those are the only two non-idle, non-active states), so no inner length check needed.
     const inactive = balls.filter(b => b.state === 'respawning' || b.state === 'done')
-    if (wasBoardActiveSinceLastKickstart && !introMode) {
+    if (wasBoardActiveSinceLastKickstart) {
         // ── Board-clear bonus ─────────────────────────────────────────────
         // We do NOT gate on !currentChain here. The tap circle that started the
         // chain may still be in its hold/shrink phase (400 ms active window) long
@@ -1338,7 +1238,7 @@ function update(dt) {
         if (!roundEnding) refillAllOwnedBalls()
       } else if (!roundEnding) {
         // Safety valve: board emptied before any player interaction this cycle
-        // (e.g. very first cycle after intro). Wake the soonest ball so the
+        // (e.g. very first cycle of a round). Wake the soonest ball so the
         // board never stays permanently empty. Skip when round is ending —
         // the board is supposed to stay empty.
         const soonest = inactive
@@ -1374,7 +1274,7 @@ function drawAll() {
   }
   // Gamepad aim cursor (shown only when a gamepad is steering)
   const cur = getAimCursor()
-  if (cur.active && !introMode) {
+  if (cur.active) {
     ctx.save()
     const cx = cur.x, cy = cur.y
     const sz = 3.5   // virtual units
@@ -1400,7 +1300,7 @@ function drawBall(b) {
   const isActive = isExplosivelyActive(b)
   const spawnSc  = getSpawnScale(b)
 
-  const r = (isActive ? b.curRadius : b.baseRadius) * introTransScale * spawnSc
+  const r = (isActive ? b.curRadius : b.baseRadius) * spawnSc
   if (r <= 0) return
 
   ctx.save()
@@ -1467,17 +1367,16 @@ function drawBall(b) {
 // ─── HUD ──────────────────────────────────────────────────────────────────
 function updateHUD() {
   const st = getState()
-  // During intro show temporary visual coins (discarded on completion)
-  hudCoins.textContent = fmt(introMode ? introCoins : st.coins)
+  hudCoins.textContent = fmt(st.coins)
 
   const chainIndex  = currentChain ? currentChain.index : 0
   const baseMult    = getChainMultiplier(chainIndex)
-  const catFactor   = introMode ? 1 : (1 + 0.5 * relicFx().chainCatalyst)
+  const catFactor   = 1 + 0.5 * relicFx().chainCatalyst
   const displayMult = Math.floor(baseMult * catFactor)
   hudChain.textContent = '×' + fmtMult(Math.max(1, displayMult))
 
-  if (!introMode) updateQuickBuy()
-  if (!introMode) updateRoundHUD()
+  updateQuickBuy()
+  updateRoundHUD()
   if (statsMiniOpen) updateStatsMini()
   if (debugVisible) {
     _epmRecord(performance.now(), st.totalCoins)
@@ -1548,323 +1447,10 @@ function updateDebug(st) {
 }
 
 
-// ─── Intro transition ─────────────────────────────────────────────────────
-
-function startIntroTransition() {
-  introCompleting = true
-  introTransTimer = 0
-  introTransScale = 1
-
-  const r = BALL_RADIUS
-  for (const b of balls) {
-    // Bring any respawning/done balls back as idle so all 20 are visible to shake
-    if (b.state === 'respawning' || b.state === 'done') {
-      b.state = 'idle'
-      b.x = r + Math.random() * (VIRTUAL_W - r * 2)
-      b.y = r + Math.random() * (VIRTUAL_H - r * 2)
-      b.curRadius = 0; b.expTimer = 0
-    } else if (isExplosivelyActive(b)) {
-      b.state = 'idle'; b.curRadius = 0; b.expTimer = 0
-    }
-    // Store the shake origin so Phase 0 can oscillate balls around it
-    b.rumbleX = b.x
-    b.rumbleY = b.y
-  }
-
-  currentChain        = null
-  introBirthPopPlayed = false
-  document.body.classList.add('intro-completing')
-  playRumble()
-  playIntroBuildup()
-}
-
-function updateIntroTransition(dt) {
-  introTransTimer += dt
-  const cx = arenaW / 2, cy = arenaH / 2
-
-  if (introTransTimer < INTRO_RUMBLE_DURATION) {
-    // ── Phase 0: Rumble — balls shake around their stored origins ──────────
-    introTransScale = 1
-    const t        = introTransTimer / INTRO_RUMBLE_DURATION
-    const shakeAmp = 0.6 + t * 2.2   // grows from subtle to noticeable
-    for (const b of balls) {
-      const ox = b.rumbleX ?? b.x
-      const oy = b.rumbleY ?? b.y
-      b.x = ox + Math.sin(introTransTimer * 0.023 + b.id * 1.73) * shakeAmp
-      b.y = oy + Math.cos(introTransTimer * 0.019 + b.id * 2.31) * shakeAmp
-      b.x = Math.max(BALL_RADIUS, Math.min(arenaW - BALL_RADIUS, b.x))
-      b.y = Math.max(BALL_RADIUS, Math.min(arenaH - BALL_RADIUS, b.y))
-    }
-
-  } else if (introTransTimer < INTRO_RUMBLE_DURATION + INTRO_SUCK_DURATION) {
-    // ── Phase 1: Suck — balls spiral into a growing bright attractor ───────
-    // introTransScale stays 1; the attractor drawn on top hides them visually
-    introTransScale = 1
-    const t = (introTransTimer - INTRO_RUMBLE_DURATION) / INTRO_SUCK_DURATION
-
-    for (const b of balls) {
-      b.state = 'idle'; b.curRadius = 0; b.expTimer = 0
-
-      const dx   = cx - b.x
-      const dy   = cy - b.y
-      const dist = Math.sqrt(dx * dx + dy * dy) || 0.01
-      const nx   = dx / dist, ny = dy / dist
-
-      const pull  = (0.06 + t * 0.28) * Math.min(dt, 50) / 16
-      const swirl = 0.04  * (1 - t * 0.9) * Math.min(dt, 50) / 16
-
-      b.x += nx * pull * dist + (-ny) * swirl * dist
-      b.y += ny * pull * dist +  (nx) * swirl * dist
-      b.x = Math.max(0, Math.min(arenaW, b.x))
-      b.y = Math.max(0, Math.min(arenaH, b.y))
-    }
-
-  } else {
-    // ── Phase 2: Birth — intro balls hidden; proto-sphere materialises ─────
-    introTransScale = 0
-    const elapsed = introTransTimer - INTRO_RUMBLE_DURATION - INTRO_SUCK_DURATION
-    // T_SHAKE = 0.52 matches the threshold in drawIntroTransition() where the
-    // shaking dot collapses and the explosion ring begins.
-    if (!introBirthPopPlayed && elapsed >= 0.52 * INTRO_BIRTH_DURATION) {
-      introBirthPopPlayed = true
-      playBirthPop()
-    }
-    const end = INTRO_RUMBLE_DURATION + INTRO_SUCK_DURATION + INTRO_BIRTH_DURATION
-    if (introTransTimer >= end) finishIntro()
-  }
-}
-
-// Called in virtual-coord space (inside ctx.save / ctx.scale block).
-// Three phases: rumble (glow auras + shake), suck (bright attractor absorbs balls),
-// birth (proto-sphere contracts → dot shakes → burst → ball forms).
-function drawIntroTransition() {
-  const cx = arenaW / 2, cy = arenaH / 2
-
-  if (introTransTimer < INTRO_RUMBLE_DURATION) {
-    // ── Phase 0: Rumble ────────────────────────────────────────────────────
-    // White glow aura behind each ball; subtle edge vignette builds up.
-    const t = introTransTimer / INTRO_RUMBLE_DURATION
-
-    for (const b of balls) {
-      const glowR = b.baseRadius * 4.5
-      const alpha = 0.15 + t * 0.55
-      const gGrad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, glowR)
-      gGrad.addColorStop(0,    `rgba(255,255,255,${alpha})`)
-      gGrad.addColorStop(0.45, `rgba(200,225,255,${alpha * 0.35})`)
-      gGrad.addColorStop(1,    'rgba(255,255,255,0)')
-      ctx.save()
-      ctx.beginPath(); ctx.arc(b.x, b.y, glowR, 0, Math.PI * 2)
-      ctx.fillStyle = gGrad; ctx.fill()
-      ctx.restore()
-    }
-
-    // Edge vignette builds slowly — keeps focus on the shaking field
-    const vGrad = ctx.createRadialGradient(cx, cy, arenaW * 0.28, cx, cy, arenaW * 0.9)
-    vGrad.addColorStop(0, 'rgba(0,0,0,0)')
-    vGrad.addColorStop(1, `rgba(0,0,0,${t * 0.35})`)
-    ctx.fillStyle = vGrad
-    ctx.fillRect(0, 0, arenaW, arenaH)
-
-  } else if (introTransTimer < INTRO_RUMBLE_DURATION + INTRO_SUCK_DURATION) {
-    // ── Phase 1: Suck ──────────────────────────────────────────────────────
-    // Bright white attractor at centre grows from r=2 → r=15, drawn ON TOP of
-    // balls so they visually "disappear into the light" rather than just shrinking.
-    const t = (introTransTimer - INTRO_RUMBLE_DURATION) / INTRO_SUCK_DURATION
-
-    const attractorR = 2 + t * 13          // 2 → 15 virtual units
-    const glowR      = attractorR * 3.8
-
-    // Outer soft radial glow
-    const aGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR)
-    aGrad.addColorStop(0,    'rgba(255,255,255,1)')
-    aGrad.addColorStop(0.18, `rgba(255,255,255,${0.92 - t * 0.25})`)
-    aGrad.addColorStop(0.55, `rgba(200,230,255,${0.48 - t * 0.15})`)
-    aGrad.addColorStop(1,    'rgba(66,212,255,0)')
-    ctx.save()
-    ctx.beginPath(); ctx.arc(cx, cy, glowR, 0, Math.PI * 2)
-    ctx.fillStyle = aGrad; ctx.fill()
-
-    // Solid bright core disc — hard edge that covers ball positions
-    ctx.shadowColor = 'rgba(255,255,255,1)'
-    ctx.shadowBlur  = 9 * gameScale
-    ctx.beginPath(); ctx.arc(cx, cy, attractorR, 0, Math.PI * 2)
-    ctx.fillStyle = '#ffffff'
-    ctx.fill()
-    ctx.restore()
-
-    // Edge vignette — keeps the eye on the centre without obscuring ball motion
-    const vGrad = ctx.createRadialGradient(cx, cy, arenaW * 0.30, cx, cy, arenaW * 0.88)
-    vGrad.addColorStop(0, 'rgba(0,0,0,0)')
-    vGrad.addColorStop(1, `rgba(0,0,0,${0.22 + t * 0.52})`)
-    ctx.fillStyle = vGrad
-    ctx.fillRect(0, 0, arenaW, arenaH)
-
-  } else {
-    // ── Phase 2: Birth ─────────────────────────────────────────────────────
-    // introTransScale is 0 → intro balls are already invisible.
-    // Proto-sphere starts at the attractor's final radius (15), contracts into a
-    // tiny shaking dot, then bursts and the real ball grows in its place.
-    const elapsed = introTransTimer - INTRO_RUMBLE_DURATION - INTRO_SUCK_DURATION
-    const t       = Math.min(elapsed / INTRO_BIRTH_DURATION, 1)
-
-    // Opaque background covers the now-gone intro balls
-    ctx.fillStyle = 'rgba(0,0,0,0.96)'
-    ctx.fillRect(0, 0, arenaW, arenaH)
-
-    // Sub-phase thresholds (t ∈ 0–1)
-    const T_CONTRACT = 0.18   // 0 → 0.18 : attractor (r=15) contracts to r=2.2
-    const T_SHAKE    = 0.52   // 0.18 → 0.52 : tiny dot shakes & glows white
-    const T_BURST    = 0.68   // 0.52 → 0.68 : explosion ring
-                              // 0.68 → 1.0  : ball forms in colour
-
-    if (t < T_CONTRACT) {
-      // Sub-phase A: bright disc compresses — reads as "mass collapsing inward"
-      const phase  = t / T_CONTRACT
-      const eased  = 1 - Math.pow(1 - phase, 2)
-      const protoR = 15 - eased * 12.8    // 15 → 2.2
-
-      ctx.save()
-      const gGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, protoR * 4.5)
-      gGrad.addColorStop(0,    'rgba(255,255,255,1)')
-      gGrad.addColorStop(0.28, 'rgba(255,255,255,0.75)')
-      gGrad.addColorStop(0.62, 'rgba(180,230,255,0.30)')
-      gGrad.addColorStop(1,    'rgba(66,212,255,0)')
-      ctx.beginPath(); ctx.arc(cx, cy, protoR * 4.5, 0, Math.PI * 2)
-      ctx.fillStyle = gGrad; ctx.fill()
-
-      ctx.shadowColor = 'rgba(255,255,255,1)'
-      ctx.shadowBlur  = 11 * gameScale
-      ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.5, protoR), 0, Math.PI * 2)
-      ctx.fillStyle = '#ffffff'; ctx.fill()
-      ctx.restore()
-
-    } else if (t < T_SHAKE) {
-      // Sub-phase B: tiny glowing dot shakes violently before the burst
-      const phase    = (t - T_CONTRACT) / (T_SHAKE - T_CONTRACT)
-      const pulseR   = 2.0 + Math.sin(elapsed * 0.078) * 0.85
-      const shakeAmp = 1.2 + phase * 3.0
-      const sx = cx + Math.sin(elapsed * 0.063) * shakeAmp
-                    + Math.sin(elapsed * 0.111) * shakeAmp * 0.6
-      const sy = cy + Math.cos(elapsed * 0.079) * shakeAmp
-                    + Math.cos(elapsed * 0.137) * shakeAmp * 0.6
-
-      ctx.save()
-      // Outer soft aura
-      const gGrad = ctx.createRadialGradient(sx, sy, 0, sx, sy, pulseR * 7)
-      gGrad.addColorStop(0,    'rgba(255,255,255,0.95)')
-      gGrad.addColorStop(0.35, 'rgba(200,230,255,0.45)')
-      gGrad.addColorStop(1,    'rgba(66,212,255,0)')
-      ctx.beginPath(); ctx.arc(sx, sy, pulseR * 7, 0, Math.PI * 2)
-      ctx.fillStyle = gGrad; ctx.fill()
-
-      // Hard bright core
-      ctx.shadowColor = 'rgba(255,255,255,1)'
-      ctx.shadowBlur  = 9 * gameScale
-      ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.4, pulseR), 0, Math.PI * 2)
-      ctx.fillStyle = '#ffffff'; ctx.fill()
-      ctx.restore()
-
-    } else if (t < T_BURST) {
-      // Sub-phase C: explosion ring radiates outward
-      const phase = (t - T_SHAKE) / (T_BURST - T_SHAKE)
-      const ringR = phase * 38
-      const alpha = 1 - phase
-
-      ctx.save()
-      // Central flash fades
-      ctx.fillStyle = `rgba(255,255,255,${alpha * 0.5})`
-      ctx.beginPath(); ctx.arc(cx, cy, ringR * 0.42, 0, Math.PI * 2)
-      ctx.fill()
-      // Expanding ring
-      ctx.strokeStyle = `rgba(255,255,255,${alpha})`
-      ctx.lineWidth   = (1 - phase) * 4
-      ctx.shadowColor = `rgba(255,255,255,${alpha})`
-      ctx.shadowBlur  = 8 * gameScale
-      ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.restore()
-
-    } else {
-      // Sub-phase D: the real ball grows in at the centre
-      const phase = (t - T_BURST) / (1 - T_BURST)
-      const eased = 1 - Math.pow(1 - phase, 2)   // ease-out
-      const color = COLOR_HEX.violet
-      const ballR = BALL_RADIUS * eased
-
-      if (ballR > 0) {
-        ctx.save()
-        ctx.globalAlpha = Math.min(1, phase * 2)
-        ctx.shadowColor = color
-        ctx.shadowBlur  = 6 * gameScale
-        const bGrad = ctx.createRadialGradient(
-          cx - ballR * 0.3, cy - ballR * 0.3, 0, cx, cy, ballR)
-        bGrad.addColorStop(0, lighten(color))
-        bGrad.addColorStop(1, color)
-        ctx.beginPath(); ctx.arc(cx, cy, ballR, 0, Math.PI * 2)
-        ctx.fillStyle = bGrad; ctx.fill()
-        ctx.restore()
-      }
-    }
-  }
-}
-
-function finishIntro() {
-  // Lock out any double-call
-  if (!introMode && !introCompleting) return
-
-  introMode            = false
-  introReadyToComplete = false
-  introCompleting      = false
-  introTweening        = true   // pin ball to world centre while scale lerps in
-  introTransTimer      = 0
-  introTransScale      = 1
-  introCoins           = 0
-
-  // Persist the completion flag so the intro never replays
-  setIntroComplete()
-
-  // Restore UI — remove intro classes and expand the panel.
-  document.body.classList.remove('intro-active', 'intro-completing')
-  // Panel stays closed at intro end — player opens it when ready
-  calcUnits()
-
-  // Let the loop lerp carry currentArenaScale from the intro value down to the
-  // game value — no snap so the zoom animates smoothly instead of jumping.
-  // Compute the target arena dims so the first ball is placed at the destination
-  // centre (safely inside bounds as the world shrinks around it).
-  const st = getState()
-  const targetScale  = getArenaScale(effectiveBallCount(st))
-  const targetArenaW = VIRTUAL_W * targetScale
-  const targetArenaH = gamePlayH * targetScale
-
-  // Rebuild the playfield. Place the first ball at the target centre so it
-  // appears to emerge from the spiral and stays in bounds during the tween.
-  balls = []
-  let isFirstBall = true
-  for (const colorKey of COLOR_ORDER) {
-    const bkt = st.colorBuckets[colorKey]
-    for (let i = 0; i < (bkt?.ballsOwned ?? 0); i++) {
-      const b = makeBall(colorKey)
-      if (isFirstBall) { b.x = targetArenaW / 2; b.y = targetArenaH / 2; isFirstBall = false }
-      balls.push(b)
-    }
-  }
-  currentChain = null
-  wasBoardActiveSinceLastKickstart = false
-  particles.length  = 0
-  tapCircles.length = 0
-  refillInputLock   = 0
-
-  buildShop()
-  updateHUD()
-  updateRoundHUD()
-}
-
 // ─── First-ball cue: logic ────────────────────────────────────────────────
 
 function checkFirstBallCue() {
   if (fbCueState !== 'idle') return
-  if (introMode) return
   if (isShopOpen()) return  // don't fire while store is open
   const st = getState()
   if (st.firstBallCueShown) return
@@ -2371,7 +1957,6 @@ function closeStatsMini() {
 }
 
 function toggleStatsMini() {
-  if (introMode) return
   statsMiniOpen = !statsMiniOpen
   statsMini.classList.toggle('hidden', !statsMiniOpen)
   hudCoinsBtn.classList.toggle('open', statsMiniOpen)
@@ -2687,7 +2272,6 @@ canvas.addEventListener('pointerdown', e => {
   if (!e.isPrimary) return    // ignore secondary touch points (pinch, etc.)
   if (e.button === 2) return   // right button = fast-forward, never a shot
   e.preventDefault()
-  if (introCompleting || introTweening) return // no input during transition or zoom tween
 
   // Block while a tap circle is active, any ball is still animated, or a chain
   // is open. The currentChain check catches the brief window between the last
@@ -2695,7 +2279,7 @@ canvas.addEventListener('pointerdown', e => {
   // counting as a fresh shot before the chain is fully resolved.
   if (tapCircles.length >= MAX_TAP_CLICKS || balls.some(isExplosivelyActive) || currentChain || refillInputLock > 0) return
   // Block taps when round clicks are exhausted (or round is over)
-  if (!introMode && getRoundState().clicksLeft <= 0) return
+  if (getRoundState().clicksLeft <= 0) return
   try { getAudio() } catch (_) {}
   const [vx, vy] = screenToWorld(e.clientX, e.clientY)
   triggerAtPoint(vx, vy)
@@ -2714,7 +2298,7 @@ function setSheetOpen(open) {
 }
 
 function toggleShop() {
-  if (introMode || isDocked()) return
+  if (isDocked()) return
   const opening = !shopPanel.classList.contains('panel-open')
   setSheetOpen(opening)
   if (opening) {
@@ -2730,7 +2314,7 @@ function toggleShop() {
 _dockMQ.addEventListener?.('change', () => {
   setSheetOpen(false)
   calcUnits()
-  if (!introMode) buildShop()
+  buildShop()
 })
 
 // ─── Stats panel events ───────────────────────────────────────────────────
@@ -2800,60 +2384,19 @@ devResetBtn.addEventListener('click', () => {
   tapCircles.length = 0
   resetFirstBallCue()
 
-  // Full reset always restores intro mode (introComplete is false in default state)
-  introMode            = !st.introComplete
-  introCoins           = 0
-  introReadyToComplete = false
-  introCompleting      = false
-  introTweening        = false
-  introTransTimer      = 0
-  introTransScale      = 1
-
-  currentArenaScale = getArenaScale(introMode ? INTRO_BALL_COUNT : effectiveBallCount(st))
+  currentArenaScale = getArenaScale(effectiveBallCount(st))
   arenaW = VIRTUAL_W * currentArenaScale
   arenaH = gamePlayH * currentArenaScale
 
-  if (introMode) {
-    for (let i = 0; i < INTRO_BALL_COUNT; i++) balls.push(makeIntroBall(i))
-    document.body.classList.add('intro-active')
-    // Panel stays closed during intro (it uses transform: translateX default)
-  } else {
-    for (const colorKey of COLOR_ORDER) {
-      const bkt = st.colorBuckets[colorKey]
-      for (let i = 0; i < (bkt?.ballsOwned ?? 0); i++) balls.push(makeBall(colorKey))
-    }
-    document.body.classList.remove('intro-active')
-    if (isShopOpen()) buildShop()
+  for (const colorKey of COLOR_ORDER) {
+    const bkt = st.colorBuckets[colorKey]
+    for (let i = 0; i < (bkt?.ballsOwned ?? 0); i++) balls.push(makeBall(colorKey))
   }
+  if (isShopOpen()) buildShop()
 
   devPanel.classList.add('hidden')
   updateHUD()
-  if (!introMode) updateRoundHUD()
-})
-
-devResetIntroBtn.addEventListener('click', () => {
-  devResetIntro()   // sets introComplete = false in save; real game state unchanged
-  balls = []
-  currentChain = null
-  wasBoardActiveSinceLastKickstart = false
-  particles.length  = 0
-  tapCircles.length = 0
-  refillInputLock   = 0
-  introMode            = true
-  introCoins           = 0
-  introReadyToComplete = false
-  introCompleting      = false
-  introTweening        = false
-  introTransTimer      = 0
-  introTransScale      = 1
-  currentArenaScale = getArenaScale(INTRO_BALL_COUNT)
-  arenaW = VIRTUAL_W * currentArenaScale
-  arenaH = gamePlayH * currentArenaScale
-  for (let i = 0; i < INTRO_BALL_COUNT; i++) balls.push(makeIntroBall(i))
-  document.body.classList.add('intro-active')
-  setSheetOpen(false)
-  devPanel.classList.add('hidden')
-  updateHUD()
+  updateRoundHUD()
 })
 
 document.getElementById('dev-export-telemetry')?.addEventListener('click', () => {
@@ -3023,7 +2566,6 @@ function updateRoundHUD() {
 }
 
 function doManualRefresh() {
-  if (introMode) return                          // button must not fire during intro
   if (getRoundState().clicksLeft <= 0) return    // round is ending; board must stay empty
   const rd = getRoundState()
   if (rd.refreshesLeft <= 0) return
@@ -3042,7 +2584,6 @@ function doManualRefresh() {
 
 function endRoundEarly() {
   // Guard: only callable when goal is met and round is still live.
-  if (introMode) return
   const rd = getRoundState()
   if (rd.clicksLeft <= 0) return      // already ending
   const st = getState()
@@ -3480,34 +3021,27 @@ function init() {
   rs.dpr    = _dpr
 
   const st = getState()
-  introMode = !st.introComplete
 
   // Snap arena scale to the correct starting value (no lerp on fresh load)
-  currentArenaScale = getArenaScale(introMode ? INTRO_BALL_COUNT : effectiveBallCount(st))
+  currentArenaScale = getArenaScale(effectiveBallCount(st))
   arenaW = VIRTUAL_W * currentArenaScale
   arenaH = gamePlayH * currentArenaScale
 
   balls = []
-  if (introMode) {
-    // Power-preview: 20 fast balls, store hidden, no real-state mutation
-    for (let i = 0; i < INTRO_BALL_COUNT; i++) balls.push(makeIntroBall(i))
-    document.body.classList.add('intro-active')
-  } else {
-    for (const colorKey of COLOR_ORDER) {
-      const bkt = st.colorBuckets[colorKey]
-      for (let i = 0; i < (bkt?.ballsOwned ?? 0); i++) balls.push(makeBall(colorKey))
-    }
+  for (const colorKey of COLOR_ORDER) {
+    const bkt = st.colorBuckets[colorKey]
+    for (let i = 0; i < (bkt?.ballsOwned ?? 0); i++) balls.push(makeBall(colorKey))
   }
 
   // Re-run calcUnits now that round-hud is in the DOM so its height is
   // included in the top-reserved area calculation.
   calcUnits()
-  if (!introMode) buildShop()
+  buildShop()
   updateHUD()
   updateRoundHUD()
 
   // If a previous run was left in a failed state, show the "New Run" screen.
-  if (!introMode && getState().round?.runOver) {
+  if (getState().round?.runOver) {
     endRound()
   }
 

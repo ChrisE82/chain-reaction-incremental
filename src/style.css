@@ -136,8 +136,6 @@ button:focus-visible, body.gp-active .gp-focused { outline: 2px dashed var(--act
 .st { display: flex; flex-direction: column; gap: 0.3rem; }
 .st .o { font-size: 1.7rem; }
 .st .o.sm { font-size: 1.2rem; }
-body.intro-active .hud-dim { opacity: 0.15; pointer-events: none; }
-body.intro-completing #top-bar { transition: opacity .4s; }
 
 .pips { display: flex; gap: 0.35rem; height: 1.7rem; align-items: center; }
 .pips i {
@@ -210,7 +208,6 @@ body.intro-completing #top-bar { transition: opacity .4s; }
   content: ''; position: absolute; left: 0; top: 0.6rem; bottom: 0.6rem; width: 2px;
   background: linear-gradient(transparent, var(--act) 6%, var(--act) 94%, transparent); box-shadow: 0 0 10px var(--act);
 }
-body.intro-active #shop-panel { display: none; }
 .dock-head { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 0.7rem; }
 .dock-head h2 { font-size: 1.25rem; letter-spacing: 0.06em; flex: 1; }
 .dock-head .o.money { font-size: 1.4rem; }
