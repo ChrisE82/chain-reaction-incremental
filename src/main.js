@@ -1956,13 +1956,6 @@ function buildShop() {
     onBuy: stat => { if (buyTapUpgrade(stat)) rebuild() },
   })
 
-  // Relics
-  const rh = document.createElement('div')
-  rh.className = 'lbl sec'
-  rh.textContent = 'Relics'
-  shopBody.appendChild(rh)
-  renderRelicStrip(shopBody, st.relics ?? [])
-
   _shopCoinsShown = st.coins
   dockCoinsEl.textContent = fmt(st.coins)
   refreshAffordability(shopBody, free ? Infinity : st.coins)
@@ -2253,7 +2246,20 @@ devFeelResetBtn.addEventListener('click', () => {
 let _prevClicks = -1, _prevRefreshes = -1, _prevGoal = -1, _prevRoundNum = -1
 let _prevGoalMet = null
 
+// Owned relics, shown under the quota at the top. Rebuilt only when the list changes.
+const hudRelicsEl = document.getElementById('hud-relics')
+let _hudRelicsKey = null
+function updateHudRelics() {
+  const ids = getState().relics ?? []
+  const key = ids.join(',')
+  if (key === _hudRelicsKey) return
+  _hudRelicsKey = key
+  hudRelicsEl.innerHTML = ''
+  if (ids.length) renderRelicStrip(hudRelicsEl, ids)
+}
+
 function updateRoundHUD() {
+  updateHudRelics()
   const rd = getRoundState()
   const st = getState()
 

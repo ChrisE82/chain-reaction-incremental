@@ -155,17 +155,22 @@ button:focus-visible, body.gp-active .gp-focused { outline: 2px dashed var(--act
 .quota .o { font-size: 2.3rem; }
 .quota .of { font: 700 1rem var(--f-num); color: #ffe2a6aa; }
 .quota--static { flex: 0 1 auto; }
+.hud-center { flex: 0 1 34rem; display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.hud > .hud-center > .quota { flex: none; }
+.hud-relics { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.15rem; }
+.hud-relics:empty { display: none; }
+.hud-relics .relics { justify-content: center; gap: 0.15rem; }
+.hud-relics .relic { width: 2.1rem; height: 2.1rem; }
+.hud-relics .relic svg { width: 1.6rem; height: 1.6rem; }
 .quota--static .quota-row { gap: 0.8rem; }
 .laser { position: relative; display: block; height: 0.75rem; margin-top: 0.35rem; }
 .laser::before {
   content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px;
   background: repeating-linear-gradient(90deg, #ffbf3c66 0 6px, transparent 6px 10px);
 }
-.laser::after { /* tick marks at 25/50/75/100% */
-  content: ''; position: absolute; inset: 0;
-  background: linear-gradient(#ffbf3c77, #ffbf3c77) 25% 0 / 1px 100%, linear-gradient(#ffbf3c77, #ffbf3c77) 50% 0 / 1px 100%,
-              linear-gradient(#ffbf3c77, #ffbf3c77) 75% 0 / 1px 100%, linear-gradient(#ffbf3caa, #ffbf3caa) 100% 0 / 2px 100%;
-  background-repeat: no-repeat;
+.laser::after { /* finish line: the quota */
+  content: ''; position: absolute; right: 0; top: -0.15rem; bottom: -0.15rem; width: 2px;
+  background: #ffbf3c; box-shadow: 0 0 6px #ffbf3c;
 }
 .laser i {
   position: absolute; left: 0; top: calc(50% - 1.5px); height: 3px; width: 0; max-width: 100%;
@@ -429,7 +434,7 @@ button:focus-visible, body.gp-active .gp-focused { outline: 2px dashed var(--act
 @media (max-width: 999px), (max-aspect-ratio: 5/4) {
   :root { --bar-h: calc(4.7rem + var(--safe-b)); }
   .hud { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 0.4rem 0.6rem; padding: 0.55rem 0.7rem 0.65rem; padding-top: max(0.55rem, env(safe-area-inset-top, 0px)); }
-  .quota { order: -1; grid-column: 1 / -1; }
+  .quota, .hud-center { order: -1; grid-column: 1 / -1; }
   .quota .o { font-size: 1.85rem; }
   .hud-group { gap: 0.6rem; flex: none; }
   .pips { gap: 0.22rem; }

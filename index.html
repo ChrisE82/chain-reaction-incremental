@@ -27,10 +27,13 @@
     <button class="vb brk can" id="btn-refresh" data-nav="true" aria-label="Refresh board">&#8635;<span class="w">Refresh</span><span id="hud-refreshes">3</span></button>
   </div>
 
-  <button class="quota" id="hud-coins-btn" aria-label="Coins and quota. Open stats" data-nav="true">
-    <span class="quota-row"><span class="o money" id="hud-coins">0</span><span class="of">/ <span id="hud-goal-max">0</span></span></span>
-    <span class="laser"><i id="hud-meter"></i></span>
-  </button>
+  <div class="hud-center">
+    <button class="quota" id="hud-coins-btn" aria-label="Coins and quota. Open stats" data-nav="true">
+      <span class="quota-row"><span class="o money" id="hud-coins">0</span><span class="of">/ <span id="hud-goal-max">0</span></span></span>
+      <span class="laser"><i id="hud-meter"></i></span>
+    </button>
+    <div id="hud-relics" class="hud-relics" aria-label="Your relics"></div>
+  </div>
 
   <div class="hud-group hud-group--end hud-dim">
     <div class="st"><span class="lbl">Chain</span><span class="o ok" id="hud-chain">&#215;1</span></div>
