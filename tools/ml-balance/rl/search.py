@@ -39,7 +39,7 @@ STAT_LABEL = {"value": "Value", "diameter": "Size", "duration": "Hold", "speed":
 BALL_BINS = [0.1, 0.25, 0.45]                # share of coins spent on balls
 RELIC_BINS = [2, 6]                          # relics owned at the end of the run (mean)
 CAP = 25
-VAL_SEEDS = [900_000 + i * 13 for i in range(64)]
+VAL_SEEDS = [900_000 + i * 13 for i in range(48)]
 HELD_SEEDS = [100_000 + i * 1_999 for i in range(400)]
 
 
@@ -357,7 +357,8 @@ def run_search(a, search, pool, ck):
     last_print = time.time()
     while time.time() < deadline:
         for r in pool.pump():
-            g = search.pending.get(gen_uid(r["id"]))
+            uid = gen_uid(r["id"])
+            g = search.pending.get(uid)
             if g is None:
                 continue
             g["results"][r["id"]] = r
