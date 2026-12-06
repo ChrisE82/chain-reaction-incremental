@@ -22,7 +22,7 @@ The skilled bot gets a 6-second exact preview of the future, and the learned tap
 
 - **6–12 balls:** the three stats add up with little synergy. The best next upgrade per coin is usually Size (16 of 27 builds at 6 balls).
 - **24–48 balls:** strong synergy, with **Hold × Speed** the strongest pair (×2.2 at 24 balls, ×17 at 48). The best next upgrade is **Speed** in 18–20 of 27 builds. That is close to one dominant choice on big boards.
-- **The hand-coded bots misjudge Speed.** For the skilled bot, Speed upgrades at 6–12 balls *lower* income. For the learned tapper they are among the best. Any earlier balance conclusion about Speed that rested on the scripted bots should be rechecked.
+- **The hand-coded bots misjudge Speed.** For the skilled bot, Speed above level 3 at 6 balls, or above level 6 at 12 balls, *lowers* income in the median build. For the learned tapper they are among the best. Any earlier balance conclusion about Speed that rested on the scripted bots should be rechecked.
 - For the learned tapper, no Size, Hold or Speed upgrade lowered income (none with a 95% CI below zero).
 
 ## 4. Balance flags (your call; nothing was changed)
