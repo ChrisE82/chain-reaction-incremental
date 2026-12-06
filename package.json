@@ -23,7 +23,10 @@
     "ml:tapenv": "node --import ./tools/ml-balance/register.mjs tools/ml-balance/tapenv-server.mjs",
     "ml:tap-train": "node tools/ml-balance/py.mjs rl/train_tap.py",
     "ml:tap-eval": "node tools/ml-balance/py.mjs rl/eval_tap.py",
-    "ml:tap-report": "node tools/ml-balance/py.mjs rl/report_tap.py"
+    "ml:tap-report": "node tools/ml-balance/py.mjs rl/report_tap.py",
+    "ml:search": "node tools/ml-balance/py.mjs rl/search.py",
+    "ml:report": "node tools/ml-balance/py.mjs rl/report.py",
+    "ml:tap-train-run": "node tools/ml-balance/py.mjs rl/train_tap_run.py"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.0",

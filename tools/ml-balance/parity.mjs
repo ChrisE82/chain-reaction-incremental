@@ -171,6 +171,6 @@ const status = {
   bots: BOTS, seeds: SEEDS, seed0: SEED0, rounds: ROUNDS, runs: results.length, failures: fails.length, coverage,
   seconds: Math.round((Date.now() - t0) / 1000),
 }
-writeFileSync(join(HERE, 'parity-status.json'), JSON.stringify(status, null, 2) + '\n')
+writeFileSync(args.status ? String(args.status) : join(HERE, 'parity-status.json'), JSON.stringify(status, null, 2) + '\n')
 console.log(status.passed ? `\nParity OK: ${results.length} runs exact.` : `\nPARITY FAILED: ${fails.length}/${results.length} runs`)
 process.exit(status.passed ? 0 : 1)
