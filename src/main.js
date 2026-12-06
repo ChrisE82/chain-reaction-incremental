@@ -24,6 +24,12 @@ import {
 } from './store.js'
 
 import { seededRng, deriveRoundSeed, deriveRefreshSeed, formatSeed } from './rng.js'
+import {
+  VIRTUAL_W, VIRTUAL_H, BALL_RADIUS, BALL_COLLISION_RADIUS,
+  effectiveBallCount, arenaScaleFor, liveBallStats, chainEndBonusFor, clearBonusFor,
+  generateStoreOffers, relicStoreCost, specialStoreCost,
+  findSuggestedColorUpgrade as rulesSuggestedUpgrade,
+} from './rules.js'
 
 import { attachArmedHold, cancelAll as cancelArmedHold } from './armedHold.js'
 import { onTapStart, onChainEnd, onBallPurchased, onColorUpgrade, onTapUpgrade,
@@ -177,8 +183,7 @@ const qbBallCostEl  = document.getElementById('qb-ball-cost')
 // 16:9 landscape arena. VIRTUAL_W is fixed (not dynamic) so the game always
 // uses the same coordinate space regardless of screen size — the arena
 // letterboxes/pillarboxes to maintain aspect ratio.
-const VIRTUAL_W = 267   // 16:9 with VIRTUAL_H=150 → 267/150 ≈ 1.78
-const VIRTUAL_H = 150
+// VIRTUAL_W = 267, VIRTUAL_H = 150 (16:9) — defined in rules.js
 
 // ─── Canvas / scale ───────────────────────────────────────────────────────
 const _isMobile = window.matchMedia('(pointer: coarse)').matches
@@ -255,11 +260,11 @@ calcUnits()
 canvas.style.touchAction = 'none'
 
 // ─── Physics constants ────────────────────────────────────────────────────
-const BALL_RADIUS = 2.4    // virtual units — visual size and wall-bounce boundary
+// BALL_RADIUS = 2.4 virtual units — visual size and wall-bounce boundary (rules.js)
 // Collision/trigger radius is slightly larger than visual for fair-feeling chains.
 // Using center-to-center distance: trigger fires when dist < expansionR + BALL_COLLISION_RADIUS,
 // i.e. the edge of the expansion visually overlaps the edge of the target ball.
-const BALL_COLLISION_RADIUS = BALL_RADIUS * 1.15   // = 2.76 u
+// BALL_COLLISION_RADIUS = BALL_RADIUS * 1.15 = 2.76 u (rules.js)
 
 const REFILL_START_DELAY    = 150   // ms before any ball pops in after board clear
 const SPAWN_STAGGER_MAX     = 250   // ms of additional spread across the wave
@@ -271,27 +276,15 @@ const SPAWN_SETTLE_DURATION = 160   // ms: scale 1.15 → 1.0
  * Total ball count for arena-scale purposes: regular balls + special balls.
  * Kept separate from totalBallsPurchased (which drives buy-order and cost curves).
  */
-function effectiveBallCount(st) {
-  // Balls actually owned (so burning shrinks the board back) + special balls.
-  let n = 0
-  for (const c of COLOR_ORDER) n += (st.colorBuckets[c]?.ballsOwned ?? 0) + (st.colorBuckets[c]?.specialBalls?.length ?? 0)
-  return n
-}
+// effectiveBallCount(st) lives in rules.js
 
 // World size scales with owned ball count so 1–2 balls get a tight arena
 // (chains are easy to discover) while 9+ balls gradually expand the space.
 // Economy v2: past 12 balls the world keeps growing (√(n/12)) so crowding stays
 // constant and buying balls no longer causes a sudden whole-board tipping point.
 // ×0.794 = 212/267 restores the pre-widescreen density the sim was tuned on.
-const V2_DENSITY_SCALE = 0.794
 function getArenaScale(n) {
-  let s
-  if (n <= 3)       s = 0.55
-  else if (n <= 6)  s = 0.70
-  else if (n <= 9)  s = 0.85
-  else if (n <= 12) s = 1.00
-  else              s = Math.sqrt(n / 12)
-  return s * V2_DENSITY_SCALE * relicBoardMult(getState()?.relics)
+  return arenaScaleFor(n, getState()?.relics)
 }
 
 let currentArenaScale = 1   // lerps toward target each frame; snapped on init & intro-end
@@ -463,10 +456,7 @@ function endChain() {
     const chainLen   = currentChain.index
     const chainCoins = currentChain.coins
     const chainBase  = currentChain.chainContrib   // weighted sum for bonus calc
-    const baseMult   = getChainMultiplier(chainLen)
-    const catFactor  = 1 + 0.5 * relicFx().chainCatalyst
-    const mult       = Math.floor(baseMult * catFactor)
-    const bonus      = relicChainBonus(getState().relics, chainLen, mult > 0 ? Math.floor(chainBase * mult) : 0)
+    const { mult, bonus } = chainEndBonusFor(getState().relics, chainLen, chainBase, relicFx())
     if (bonus > 0) {
       addCoins(bonus)
       spawnChainBonusLabel(chainLen, mult, bonus)
@@ -651,27 +641,8 @@ function lighten(hex) {
 
 // ─── Ball factory ─────────────────────────────────────────────────────────
 function makeBall(colorKey, ballType = 'normal') {
-  const st    = getState()
-  const fx    = relicFx()
-  // Use fusion-aware bucket for stat derivation
-  const bkt   = relicBucket(st, colorKey)
-  const stats = applyRelicStats(statsFromBucket(bkt), colorKey, st, bkt)
-
-  // Apply global relic amplifiers
-  stats.speed     *= fx.speedMult
-  stats.maxRadius *= fx.radiusMult
-  stats.holdMs     = Math.round(stats.holdMs * fx.durationMult)
-
-  // Apply special ball type multipliers on top
-  if (ballType !== 'normal') {
-    const def = SpecialBallDefs[ballType]
-    if (def) {
-      if (def.speedMult)    stats.speed     *= def.speedMult
-      if (def.radiusMult)   stats.maxRadius *= def.radiusMult
-      if (def.durationMult) stats.holdMs     = Math.round(stats.holdMs * def.durationMult)
-      if (def.growMs)       stats.growMs     = def.growMs
-    }
-  }
+  // Relic-adjusted levels, relic stat effects, amplifiers, special-ball mults (rules.js)
+  const stats = liveBallStats(getState(), colorKey, ballType, relicFx())
 
   const r     = BALL_RADIUS
   const angle = rng() * Math.PI * 2
@@ -873,37 +844,19 @@ function triggerAtPoint(vx, vy) {
 // ─── Sync live ball stats after upgrade ───────────────────────────────────
 // Updates all balls of a given color from their bucket (used after any upgrade).
 function syncColorBalls(colorKey) {
-  const st  = getState()
-  const fx  = relicFx()
-  const bkt = relicBucket(st, colorKey)
-  const base = applyRelicStats(statsFromBucket(bkt), colorKey, st, bkt)
-  // Apply relic amplifiers to base stats
-  base.speed     *= fx.speedMult
-  base.maxRadius *= fx.radiusMult
-  base.holdMs     = Math.round(base.holdMs * fx.durationMult)
-
+  const st = getState()
+  const fx = relicFx()
   for (const b of balls) {
     if (b.colorKey !== colorKey) continue
     // Re-derive stats for this ball's type (special ball mults applied on top)
-    let speed     = base.speed
-    let maxRadius = base.maxRadius
-    let holdMs    = base.holdMs
-    let growMs    = base.growMs
-    if (b.ballType && b.ballType !== 'normal') {
-      const def = SpecialBallDefs[b.ballType]
-      if (def) {
-        if (def.speedMult)    speed     *= def.speedMult
-        if (def.radiusMult)   maxRadius *= def.radiusMult
-        if (def.durationMult) holdMs     = Math.round(holdMs * def.durationMult)
-        if (def.growMs)       growMs     = def.growMs
-      }
-    }
-    b.maxRadius = maxRadius
-    b.growMs    = growMs
-    b.holdMs    = holdMs
-    b.shrinkMs  = base.shrinkMs
-    b.respawnMs = base.respawnMs
-    b.value     = base.value
+    const s = liveBallStats(st, colorKey, b.ballType, fx)
+    const speed = s.speed
+    b.maxRadius = s.maxRadius
+    b.growMs    = s.growMs
+    b.holdMs    = s.holdMs
+    b.shrinkMs  = s.shrinkMs
+    b.respawnMs = s.respawnMs
+    b.value     = s.value
     const spd = Math.sqrt(b.vx * b.vx + b.vy * b.vy)
     if (spd > 0) {
       const ratio = speed / spd
@@ -926,13 +879,7 @@ const _TARGET_FRAME_MS = _isMobile ? 1000 / 30 : 1000 / 60
 // ─── Relic rarity ─────────────────────────────────────────────────────────
 // Per store slot, by round: legendary 0.04% in round 1, 2.6% round 8, 5.8% round 12,
 // 6% cap; rare 4% → 18% cap. Seeing a given Order AND Fusion by round 12 ≈ 15%.
-const RELIC_TIERS = ['legendary', 'rare', 'uncommon', 'common']
-function relicTierOdds(round) {
-  const legendary = Math.min(0.06, 0.0004 * round * round)
-  const rare      = Math.min(0.18, 0.03 + 0.008 * round)
-  const uncommon  = 0.30
-  return { legendary, rare, uncommon, common: 1 - legendary - rare - uncommon }
-}
+// RELIC_TIERS / relicTierOdds(round) live in rules.js
 
 // ─── Fast-forward (hold right mouse button) ──────────────────────────────
 const FAST_FORWARD_STEPS = 4
@@ -1124,20 +1071,7 @@ function refillAllOwnedBalls() {
     if (b.isIntro) {
       stats = INTRO_STATS
     } else {
-      const bkt  = relicBucket(st, b.colorKey)
-      stats       = applyRelicStats(statsFromBucket(bkt), b.colorKey, st, bkt)
-      stats.speed     *= fx.speedMult
-      stats.maxRadius *= fx.radiusMult
-      stats.holdMs     = Math.round(stats.holdMs * fx.durationMult)
-      if (b.ballType && b.ballType !== 'normal') {
-        const def = SpecialBallDefs[b.ballType]
-        if (def) {
-          if (def.speedMult)    stats.speed     *= def.speedMult
-          if (def.radiusMult)   stats.maxRadius *= def.radiusMult
-          if (def.durationMult) stats.holdMs     = Math.round(stats.holdMs * def.durationMult)
-          if (def.growMs)       stats.growMs     = def.growMs
-        }
-      }
+      stats = liveBallStats(st, b.colorKey, b.ballType, fx)
     }
     const angle = rng() * Math.PI * 2
     b.x = r + rng() * (arenaW - r * 2)
@@ -1316,10 +1250,7 @@ function update(dt) {
         // meaning the board wasn't genuinely cleared — no clear bonus in that case.
         wasBoardActiveSinceLastKickstart = false
 
-        const popsPerTap = cycleTriggerOccurrences / Math.max(1, cyclePlayerStarts)
-        const cs         = relicFx().clearSurge
-        const effMult    = Math.min(5.0 + cs, (3.0 + cs) + Math.max(0, Math.log2(popsPerTap)))
-        const clearBonus = Math.floor(cycleBaseEarned * effMult)
+        const clearBonus = clearBonusFor(cycleBaseEarned, cycleTriggerOccurrences, cyclePlayerStarts, relicFx())
 
         if (clearBonus > 0 && !_forceShrankBalls) {
           addCoins(clearBonus)
@@ -2174,89 +2105,8 @@ function findCheapestColorUpgrade(st) {
 //  - Branching R = density × mean catch area. Expected chain length is the
 //    subcritical 1/(1−R) or the percolating share of the board, whichever is larger.
 //  - Payout ≈ length × mean ball value × (1 + chain multiplier), with relic chain bonuses.
-function ballStatsFor(st, colorKey, ballType, fx) {
-  const bkt   = relicBucket(st, colorKey)
-  const stats = applyRelicStats(statsFromBucket(bkt), colorKey, st, bkt)
-  stats.speed *= fx.speedMult; stats.maxRadius *= fx.radiusMult; stats.holdMs *= fx.durationMult
-  const def = ballType !== 'normal' ? SpecialBallDefs[ballType] : null
-  if (def) {
-    if (def.speedMult)    stats.speed     *= def.speedMult
-    if (def.radiusMult)   stats.maxRadius *= def.radiusMult
-    if (def.durationMult) stats.holdMs    *= def.durationMult
-    if (def.growMs)       stats.growMs     = def.growMs
-  }
-  return stats
-}
-
-function expectedTapPayout(st) {
-  const fx = relicFx()
-  const balls = []
-  for (const c of COLOR_ORDER) {
-    const bkt = st.colorBuckets[c]
-    if (!bkt) continue
-    const n = bkt.ballsOwned ?? 0
-    if (n > 0) { const s = ballStatsFor(st, c, 'normal', fx); for (let i = 0; i < n; i++) balls.push(s) }
-    for (const t of bkt.specialBalls ?? []) balls.push(ballStatsFor(st, c, t, fx))
-  }
-  const N = balls.length
-  if (N < 2) return 0
-  const scale = getArenaScale(N)
-  const area  = VIRTUAL_W * VIRTUAL_H * scale * scale
-  const vBar  = balls.reduce((a, b) => a + b.speed, 0) / N * 0.06   // world units per ms (speed is per 60 fps frame)
-  let catchSum = 0, valueSum = 0
-  for (const b of balls) {
-    const r = b.maxRadius + BALL_RADIUS
-    const live = b.holdMs + 0.5 * (b.growMs + b.shrinkMs)
-    catchSum += Math.PI * r * r + 2 * r * vBar * live
-    valueSum += b.value
-  }
-  const R = (N - 1) / area * (catchSum / N)
-  // Share of the board a chain reaches once it percolates: x = 1 − e^(−R·x).
-  let x = 0
-  if (R > 1) { x = 0.5; for (let i = 0; i < 30; i++) x = 1 - Math.exp(-R * x) }
-  const sub = R < 1 ? 1 / (1 - R) : N
-  const L   = Math.max(1, Math.min(N, Math.max(sub, N * x)))
-  const base  = L * (valueSum / N)
-  const Lr    = Math.round(L)
-  const mult  = getChainMultiplier(Lr)
-  const bonus = relicChainBonus(st.relics, Lr, mult > 0 ? base * mult : 0)
-  return base + bonus
-}
-
-// How strongly the ring prefers the most-invested color (2 = up to 3× score).
-const SUGGEST_COMMIT_BONUS = 2.0
-
-// Returns { color, upgradeType, cost, score, marginalGain } for the best upgrade.
-// Falls back to the best-scoring one overall when nothing is affordable.
-function findSuggestedColorUpgrade(st) {
-  const cycle = getColorOrderProgress(st).cycle
-  const now   = expectedTapPayout(st)
-  let bestAffordable = null, bestAny = null
-  // Nudge toward committing: colors with more balls and upgrade levels already in
-  // them get a bonus, so the ring builds a main color instead of spreading evenly.
-  const invest = c => {
-    const b = st.colorBuckets[c] ?? {}
-    return (b.ballsOwned ?? 0) + (b.specialBalls?.length ?? 0)
-      + 1.5 * ((b.valueLevel ?? 0) + (b.diameterLevel ?? 0) + (b.durationLevel ?? 0) + (b.speedLevel ?? 0))
-  }
-  const topInvest = Math.max(1, ...COLOR_ORDER.map(invest))
-  for (const colorKey of COLOR_ORDER) {
-    const bkt = st.colorBuckets[colorKey]
-    if (!bkt || ((bkt.ballsOwned ?? 0) === 0 && !(bkt.specialBalls?.length))) continue
-    const commit = 1 + SUGGEST_COMMIT_BONUS * (invest(colorKey) / topInvest) ** 2
-    for (const upgradeType of ['value', 'diameter', 'duration', 'speed']) {
-      const level = bkt[upgradeType + 'Level'] ?? 0
-      const cost  = colorUpgradeCost(upgradeType, level, cycle, colorKey)
-      const next  = { ...st, colorBuckets: { ...st.colorBuckets, [colorKey]: { ...bkt, [upgradeType + 'Level']: level + 1 } } }
-      const gain  = expectedTapPayout(next) - now
-      const score = commit * gain / Math.max(1, cost)
-      const cand  = { color: colorKey, upgradeType, cost, score, marginalGain: now > 0 ? gain / now : 0 }
-      if (cost <= st.coins && (!bestAffordable || score > bestAffordable.score)) bestAffordable = cand
-      if (!bestAny || score > bestAny.score) bestAny = cand
-    }
-  }
-  return bestAffordable ?? bestAny
-}
+// ballStatsFor / expectedTapPayout / findSuggestedColorUpgrade live in rules.js
+function findSuggestedColorUpgrade(st) { return rulesSuggestedUpgrade(st, relicFx()) }
 
 // Short confirmation toast, centred over the board.
 function spawnQbToast(text) {
@@ -2687,19 +2537,25 @@ canvas.addEventListener('pointerdown', e => {
   if (!e.isPrimary) return    // ignore secondary touch points (pinch, etc.)
   if (e.button === 2) return   // right button = fast-forward, never a shot
   e.preventDefault()
-  if (introCompleting || introTweening) return // no input during transition or zoom tween
+  const [vx, vy] = screenToWorld(e.clientX, e.clientY)
+  playerTap(vx, vy)
+})
+
+// A player tap at world coordinates. Returns true if it fired.
+function playerTap(vx, vy) {
+  if (introCompleting || introTweening) return false // no input during transition or zoom tween
 
   // Block while a tap circle is active, any ball is still animated, or a chain
   // is open. The currentChain check catches the brief window between the last
   // shrink finishing and endChain() running — prevents a queued tap from
   // counting as a fresh shot before the chain is fully resolved.
-  if (tapCircles.length >= MAX_TAP_CLICKS || balls.some(isExplosivelyActive) || currentChain || refillInputLock > 0) return
+  if (tapCircles.length >= MAX_TAP_CLICKS || balls.some(isExplosivelyActive) || currentChain || refillInputLock > 0) return false
   // Block taps when round clicks are exhausted (or round is over)
-  if (!introMode && getRoundState().clicksLeft <= 0) return
+  if (!introMode && getRoundState().clicksLeft <= 0) return false
   try { getAudio() } catch (_) {}
-  const [vx, vy] = screenToWorld(e.clientX, e.clientY)
   triggerAtPoint(vx, vy)
-})
+  return true
+}
 
 // ─── Shop / Dev panel events ──────────────────────────────────────────────
 
@@ -3073,6 +2929,8 @@ function endRoundEarly() {
 
 // ─── Between-round store ──────────────────────────────────────────────────
 
+let _bstore = null   // the open store's offers and actions (see buildBetweenStore)
+
 /**
  * Build and show the roguelite between-round store.
  * Generates seeded card selection and renders the grid of buy options.
@@ -3081,62 +2939,54 @@ function buildBetweenStore() {
   const st = getState()
   const rd = getRoundState()
 
-  // ── Generate seeded card selection ────────────────────────────────────
-  // Use a store-specific sub-RNG derived from the round seed so board layout RNG is unaffected.
-  const storeRng = seededRng(deriveRoundSeed(st.runSeed, rd.number + 0x8000))
-
-  // Build list of unowned (color, ballType) combinations for ball offers
-  const allBallCombos = []
-  for (const colorKey of COLOR_ORDER) {
-    const bkt = st.colorBuckets[colorKey] ?? {}
-    // Economy v2: duplicates allowed; each extra copy of a type costs more (see v2SpecialCost)
-    for (const bt of Object.keys(SpecialBallDefs)) allBallCombos.push({ colorKey, ballType: bt })
-  }
-  // Shuffle and pick 2 ball offers
-  for (let i = allBallCombos.length - 1; i > 0; i--) {
-    const j = Math.floor(storeRng() * (i + 1));
-    [allBallCombos[i], allBallCombos[j]] = [allBallCombos[j], allBallCombos[i]]
-  }
-  const ballOffers = allBallCombos.slice(0, 2)
-
-  // Build list of available relic offers (exclude sold-out non-stackables)
-  const currentRelics = st.relics ?? []
-  const availRelics = Object.values(RelicDefs).filter(rd2 => {
-    const stackCount = currentRelics.filter(r => r === rd2.id).length
-    if (!rd2.stackable && stackCount >= 1) return false
-    if (rd2.maxStack && stackCount >= rd2.maxStack) return false
-    return true
-  })
-  // Pick 2 relic offers by rarity (see relicTierOdds): roll a tier per slot, then a
-  // relic of that tier; if none is left in that tier, fall back to the next lower one.
-  const relicOffers = []
-  const _pool = [...availRelics]
-  for (let slot = 0; slot < 2 && _pool.length; slot++) {
-    const odds = relicTierOdds(rd.number)
-    let roll = storeRng(), tierIdx = 0
-    for (; tierIdx < RELIC_TIERS.length - 1; tierIdx++) { roll -= odds[RELIC_TIERS[tierIdx]]; if (roll < 0) break }
-    let pick = null
-    for (let t = tierIdx; t < RELIC_TIERS.length && !pick; t++) {
-      const inTier = _pool.filter(r => (r.rarity ?? 'common') === RELIC_TIERS[t])
-      if (inTier.length) pick = inTier[Math.floor(storeRng() * inTier.length)]
-    }
-    if (!pick) pick = _pool[Math.floor(storeRng() * _pool.length)]
-    relicOffers.push(pick); _pool.splice(_pool.indexOf(pick), 1)
-  }
+  // ── Generate seeded card selection (rules.js) ─────────────────────────
+  const { ballOffers, relicOffers } = generateStoreOffers(st, rd.number)
 
   // Economy v2 store prices: indexed to the round goal so the shop keeps pace with
   // the run (one currency); special balls ×1.6 per copy of that type already owned.
-  const v2Goal = () => getRoundState().goal || 300
-  const v2RelicCost = relic => Math.ceil(Math.max(relic.cost, 0.35 * v2Goal()))
-  const v2SpecialCost = (def) => {
-    let copies = 0
-    for (const c of COLOR_ORDER) copies += (getState().colorBuckets[c]?.specialBalls ?? []).filter(t => t === def.id).length
-    return Math.ceil(Math.max(def.cost, 0.45 * v2Goal()) * Math.pow(1.6, copies))
-  }
+  const v2RelicCost   = relic => relicStoreCost(relic, getRoundState().goal)
+  const v2SpecialCost = def   => specialStoreCost(def, getState(), getRoundState().goal)
 
   // Track purchased items this visit (so cards can go to sold state)
   const purchasedBalls  = new Set()
   const purchasedRelics = new Set()  // index-based for stackables
+
+  // Store actions. Each returns true if it bought something; the cards and the
+  // dev test hook (window.__crTest) both go through these.
+  const spendableNow = () => Math.max(0, getState().coins - getRoundState().goal)
+  const actBuySpecial = idx => {
+    const offer = ballOffers[idx]
+    if (!offer || purchasedBalls.has(idx)) return false
+    const def = SpecialBallDefs[offer.ballType]
+    if (spendableNow() < v2SpecialCost(def)) return false
+    if (!buySpecialBall(offer.colorKey, offer.ballType, v2SpecialCost(def))) return false
+    purchasedBalls.add(idx); _relicFx = null; renderStore(); return true
+  }
+  const actBuyRelic = idx => {
+    const relic = relicOffers[idx]
+    if (!relic || purchasedRelics.has(idx)) return false
+    const stackCount = (getState().relics ?? []).filter(x => x === relic.id).length
+    if (relic.maxStack && stackCount >= relic.maxStack) return false
+    if (spendableNow() < v2RelicCost(relic)) return false
+    if (!buyRelic(relic.id, v2RelicCost(relic))) return false
+    purchasedRelics.add(idx); _relicFx = null; renderStore(); return true
+  }
+  const actBurn = (colorKey, ballType) => {
+    if (spendableNow() < getBurnCost()) return false
+    if (!burnBall(colorKey, ballType)) return false
+    _relicFx = null; renderStore(); return true
+  }
+  const avail = () => Math.max(0, getState().coins - getRoundState().goal)
+  const actBuyUpgrade = (colorKey, type) => {
+    if (!(avail() >= colorUpgradeCost(type, getState().colorBuckets[colorKey]?.[type + 'Level'] ?? 0, getColorOrderProgress(getState()).cycle, colorKey) && buyColorUpgrade(colorKey, type))) return false
+    renderStore(); return true
+  }
+  const actBuyTap = stat => {
+    if (!(avail() >= tapUpgradeCost(stat, getState().clicks[stat + 'Level'] ?? 0) && buyTapUpgrade(stat))) return false
+    renderStore(); return true
+  }
+  _bstore = { ballOffers, relicOffers, buySpecial: actBuySpecial, buyRelic: actBuyRelic, burn: actBurn,
+              buyUpgrade: actBuyUpgrade, buyTap: actBuyTap }
 
   // ── Render the store ──────────────────────────────────────────────────
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
@@ -3188,7 +3038,7 @@ function buildBetweenStore() {
         up: up.join(' · '), down: down.join(' · '),
         cost: v2SpecialCost(def), spendable,
         status: purchasedBalls.has(idx) ? 'Bought' : null,
-        onBuy: () => { if (buySpecialBall(colorKey, ballType, v2SpecialCost(def))) { purchasedBalls.add(idx); _relicFx = null; renderStore() } },
+        onBuy: () => actBuySpecial(idx),
       }))
     })
 
@@ -3206,7 +3056,7 @@ function buildBetweenStore() {
         up, down,
         cost: v2RelicCost(relic), spendable,
         status: purchasedRelics.has(idx) ? 'Bought' : atMax ? 'Max' : null,
-        onBuy: () => { if (buyRelic(relic.id, v2RelicCost(relic))) { purchasedRelics.add(idx); _relicFx = null; renderStore() } },
+        onBuy: () => actBuyRelic(idx),
       }))
     })
     bstoreGrid.appendChild(cards)
@@ -3253,7 +3103,7 @@ function buildBetweenStore() {
       confirm.addEventListener('click', () => {
         if (sel < 0) return
         const { colorKey, ballType } = targets[sel]
-        if (burnBall(colorKey, ballType)) { _relicFx = null; renderStore() }
+        actBurn(colorKey, ballType)
       })
       row.appendChild(confirm)
       bstoreGrid.appendChild(row)
@@ -3267,14 +3117,13 @@ function buildBetweenStore() {
     head.className = 'dock-head'
     head.innerHTML = `<h2 class="o">Your build</h2><span class="lbl">${nBalls} balls</span>`
     bstoreBuild.appendChild(head)
-    const avail = () => Math.max(0, getState().coins - goalAmt)
     renderUpgradeGrid(bstoreBuild, {
       st, getState, avail, free: devFreeUpgradesEnabled, keyPrefix: 'store-',
-      onBuy: (colorKey, type) => { if (avail() >= colorUpgradeCost(type, getState().colorBuckets[colorKey]?.[type + 'Level'] ?? 0, getColorOrderProgress(getState()).cycle, colorKey) && buyColorUpgrade(colorKey, type)) renderStore() },
+      onBuy: (colorKey, type) => actBuyUpgrade(colorKey, type),
     })
     renderTapGrid(bstoreBuild, {
       st, getState, avail, free: devFreeUpgradesEnabled, keyPrefix: 'store-',
-      onBuy: stat => { if (avail() >= tapUpgradeCost(stat, getState().clicks[stat + 'Level'] ?? 0) && buyTapUpgrade(stat)) renderStore() },
+      onBuy: stat => actBuyTap(stat),
     })
     const rl = document.createElement('div')
     rl.className = 'lbl sec'
@@ -3590,6 +3439,46 @@ function logBalanceReport() {
 }
 
 init()
+
+// ─── Dev-only test hook (tools/ml-balance/parity.mjs) ─────────────────────
+// Lets the parity check drive the real game with the same actions as the
+// sim: taps in world coordinates, refreshes, purchases and store picks. Each
+// goes through the same function the button or canvas handler calls. Stripped
+// from production builds (import.meta.env.DEV is false there).
+if (import.meta.env.DEV) {
+  const rebuild = () => { if (isShopOpen()) buildShop(); updateHUD() }
+  window.__crTest = {
+    tap:        (x, y) => playerTap(x, y),
+    refresh:    () => { const n = getRoundState().refreshesLeft; doManualRefresh(); return getRoundState().refreshesLeft < n },
+    endEarly:   () => { const c = getRoundState().clicksLeft; endRoundEarly(); return getRoundState().clicksLeft === 0 && c > 0 },
+    buyBall:    () => { const st = getState(); if (st.coins < nextBallCost(st)) return false; const ok = !!buyNextBall(); if (ok) rebuild(); return ok },
+    buyUpgrade: (colorKey, type) => {
+      const st = getState(), bkt = st.colorBuckets[colorKey]
+      if (!bkt || ((bkt.ballsOwned ?? 0) === 0 && !(bkt.specialBalls?.length))) return false
+      if (st.coins < colorUpgradeCost(type, bkt[type + 'Level'] ?? 0, getColorOrderProgress(st).cycle, colorKey)) return false
+      const ok = buyColorUpgrade(colorKey, type); if (ok) rebuild(); return ok
+    },
+    buyTap:     stat => { const st = getState(); if (st.coins < tapUpgradeCost(stat, st.clicks[stat + 'Level'] ?? 0)) return false; const ok = buyTapUpgrade(stat); if (ok) rebuild(); return ok },
+    // Round-end modal → store. Returns false if no modal is showing.
+    openShop:   () => {
+      if (!bossRewardOverlay.classList.contains('hidden')) { bossRewardContinue.click(); return true }
+      const b = roundEndOverlay.classList.contains('hidden') ? null : reoActions.querySelector('button')
+      if (!b || roundEndOverlay.querySelector('.reo-card').classList.contains('reo-fail')) return false
+      b.click(); return true
+    },
+    storeOpen:  () => !betweenStore.classList.contains('hidden'),
+    store:      () => _bstore && { ballOffers: _bstore.ballOffers.map(o => `${o.colorKey}.${o.ballType}`), relicOffers: _bstore.relicOffers.map(r => r.id) },
+    storeAct:   (name, ...a) => !!_bstore?.[name]?.(...a),
+    continue:   () => { if (betweenStore.classList.contains('hidden')) return false; bstoreContinue.onclick(); return true },
+    snapshot:   () => {
+      const st = getState()
+      return { coins: st.coins, round: st.round, relics: [...st.relics], burnCount: st.burnCount,
+               colorBuckets: structuredClone(st.colorBuckets), clicks: { ...st.clicks }, totalBallsPurchased: st.totalBallsPurchased,
+               arenaScale: currentArenaScale, nBalls: balls.length,
+               ballsDigest: balls.reduce((h, b) => h + b.x * 1.3 + b.y * 0.7 + (b.state === 'idle' ? 1 : 0), 0) }
+    },
+  }
+}
 
 // ─── PlayFab: login + cloud restore ───────────────────────────────────────
 //

@@ -94,11 +94,12 @@ const V2_COLOR_GROWTH  = 1.12
 const V2_GLOBAL_GROWTH = 1.04
 const _statLv = b => (b?.speedLevel ?? 0) + (b?.diameterLevel ?? 0) + (b?.durationLevel ?? 0)
 
-export function colorUpgradeCost(upgradeType, level, cycle = 0, colorKey = null) {
+// `st` defaults to the game's own state; the balance tools pass their simulated state.
+export function colorUpgradeCost(upgradeType, level, cycle = 0, colorKey = null, st = state) {
   if (upgradeType === 'value') return Math.ceil(60 * Math.pow(1.55, level))
   const base = V2_STAT_BASE[upgradeType]
   if (base === undefined) return Infinity
-  const buckets = state?.colorBuckets ?? {}
+  const buckets = st?.colorBuckets ?? {}
   const colorLv = colorKey ? _statLv(buckets[colorKey]) : level * 3
   let globalLv = 0
   for (const c of COLOR_ORDER) globalLv += _statLv(buckets[c])
