@@ -102,7 +102,7 @@ function newRound(n) {
     number: n,
     actNumber: Math.ceil(n / RoundConfig.bossRoundInterval),
     isBoss: isBossRound(n),
-    clicksLeft: RoundConfig.clicksPerRound,
+    clicksLeft: RoundConfig.clicksPerRound,   // ECON.clicks(st) overrides in startRound
     refreshesLeft: RoundConfig.refreshesPerRound,
     goal: ECON.goal ? ECON.goal(n) : getRoundGoal(n),
     runOver: false,
@@ -152,6 +152,7 @@ export function createRun(opts = {}) {
   sim.arenaScale = arenaScaleFor(sim, effectiveBallCount(sim.st))
   sim.arenaW = sim.opts.vw * sim.arenaScale
   sim.arenaH = sim.opts.vh * sim.arenaScale
+  if (ECON.clicks) sim.st.round.clicksLeft = ECON.clicks(sim.st)
   startRound(sim)
   return sim
 }
@@ -383,15 +384,16 @@ function logBuy(sim, where, label, cost) {
   if (where === 'mid') sim.rs.spentMidRound += cost
 }
 
-export function buyBall(sim) {
+export function buyBall(sim, color = null, where = 'mid') {
+  if (where === 'mid' && ECON.noMidBalls) return null
   const cost = ballCost(sim)
   if (sim.st.coins < cost) return null
   sim.st.coins -= cost
-  const color = nextBallColor(sim)
+  color = color ?? nextBallColor(sim)
   sim.st.colorBuckets[color].ballsOwned++
   sim.st.totalBallsPurchased++
   sim.balls.push(makeBall(sim, color))
-  logBuy(sim, 'mid', 'ball', cost)
+  logBuy(sim, where, 'ball', cost)
   return color
 }
 
@@ -465,6 +467,8 @@ export function startRound(sim) {
   sim.roundSeed = deriveRoundSeed(sim.st.runSeed, sim.st.round.number)
   seed(sim, sim.roundSeed)
   sim.refreshIndex = 0
+  // Game snaps the board to its size at round start (main.js startRound)
+  sim.arenaScale = arenaScaleFor(sim, effectiveBallCount(sim.st))
   sim.balls = []
   for (const c of COLOR_ORDER) {
     const bkt = sim.st.colorBuckets[c]
@@ -498,7 +502,16 @@ export function storeOffers(sim) {
     return true
   })
   for (let i = relics.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [relics[i], relics[j]] = [relics[j], relics[i]] }
+  // Shop-ball test (game dev-ui-rebuild): 3 normal balls of distinct random colors + extra tap
+  let normals = [], tap = null
+  if (ECON.shopBalls) {
+    const cols = [...COLOR_ORDER]
+    for (let i = cols.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [cols[i], cols[j]] = [cols[j], cols[i]] }
+    normals = cols.slice(0, 3).map(c => ({ kind: 'ball', colorKey: c, label: `ball.${c}` }))
+  }
+  if (ECON.tapOfferCost) tap = { kind: 'tap', label: 'tap' }
   return {
+    normals, tap,
     balls:  combos.slice(0, 2).map(o => ({ kind: 'special', ...o, cost: ECON.storeCost ? ECON.storeCost(st, 'special', o.ballType) : SpecialBallDefs[o.ballType].cost, label: `${o.colorKey}.${o.ballType}` })),
     relics: relics.slice(0, 2).map(d => ({ kind: 'relic', id: d.id, cost: ECON.storeCost ? ECON.storeCost(st, 'relic', d.id) : d.cost, label: d.id })),
   }
@@ -506,6 +519,17 @@ export function storeOffers(sim) {
 
 // Store buys spend from coins but must leave the goal covered (spendable gate).
 export function storeBuy(sim, offer) {
+  if (offer.kind === 'ball') {
+    if (storeSpendable(sim) < ballCost(sim)) return false
+    return !!buyBall(sim, offer.colorKey, 'store')
+  }
+  if (offer.kind === 'tap') {
+    const c = ECON.tapOfferCost(sim.st)
+    if (storeSpendable(sim) < c) return false
+    sim.st.coins -= c; sim.st.extraClicks = (sim.st.extraClicks ?? 0) + 1
+    logBuy(sim, 'store', 'tap', c)
+    return true
+  }
   if (storeSpendable(sim) < offer.cost) return false
   sim.st.coins -= offer.cost
   if (offer.kind === 'special') sim.st.colorBuckets[offer.colorKey].specialBalls.push(offer.ballType)
@@ -542,6 +566,7 @@ export function advanceRound(sim) {
   const carried = Math.max(0, sim.st.coins - sim.st.round.goal)
   sim.st.coins = carried
   sim.st.round = newRound(sim.st.round.number + 1)
+  if (ECON.clicks) sim.st.round.clicksLeft = ECON.clicks(sim.st)
   startRound(sim)
 }
 
