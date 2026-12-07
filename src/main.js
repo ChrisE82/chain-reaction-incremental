@@ -838,14 +838,18 @@ function relicTierOdds(round) {
 // ─── Fast-forward (hold right mouse button) ──────────────────────────────
 const FAST_FORWARD_STEPS = 4
 let fastForwardHeld = false
-const GAME_SPEEDS = [1, 2, 5, 10]
+// Game speed (2026-12-07): the label 1× now runs at the old 2× pace. ½× is the old 1×,
+// ¼× slower still. STEP_BASE converts a label into fixed updates per frame.
+const STEP_BASE = 2
+const GAME_SPEEDS = [0.25, 0.5, 1, 2, 5]
 let gameSpeed = 1
-try { const v = +localStorage.getItem('cr_game_speed'); if (GAME_SPEEDS.includes(v)) gameSpeed = v } catch (_) {}
+try { const v = +localStorage.getItem('cr_game_speed2'); if (GAME_SPEEDS.includes(v)) gameSpeed = v } catch (_) {}
+const speedLabel = v => (v === 0.25 ? '¼' : v === 0.5 ? '½' : String(v)) + '×'
 function setGameSpeed(v) {
   gameSpeed = v
-  try { localStorage.setItem('cr_game_speed', String(v)) } catch (_) {}
+  try { localStorage.setItem('cr_game_speed2', String(v)) } catch (_) {}
   const btn = document.getElementById('btn-game-speed')
-  if (btn) { btn.textContent = v + '×'; btn.classList.toggle('fast', v > 1) }
+  if (btn) { btn.textContent = speedLabel(v); btn.classList.toggle('fast', v > 1) }
   for (const b of document.querySelectorAll('#speed-seg [data-speed]')) b.classList.toggle('on', +b.dataset.speed === v)
 }
 document.getElementById('btn-game-speed')?.addEventListener('click', e => {
@@ -898,11 +902,14 @@ function loop(ts) {
   // Game speed: run the normal fixed-size update several times per frame instead of
   // a bigger dt, so physics and collisions are identical to 1× (no tunnelling).
   // Holding right-click adds ×4 on top, but only while lining up a shot.
-  update(dt)
+  // A fractional remainder (slow speeds) runs as one update with a shorter dt.
   {
-    for (let i = 1; i < gameSpeed; i++) update(dt)
+    const steps = gameSpeed * STEP_BASE
+    let n = steps
+    for (; n >= 1; n--) update(dt)
+    if (n > 0) update(dt * n)
     if (fastForwardHeld) {
-      for (let i = gameSpeed; i < gameSpeed * FAST_FORWARD_STEPS && canFastForward(); i++) update(dt)
+      for (let i = steps; i < steps * FAST_FORWARD_STEPS && canFastForward(); i++) update(dt)
     }
   }
 
