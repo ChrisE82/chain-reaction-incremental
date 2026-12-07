@@ -57,7 +57,7 @@
 
   "roundResources": {
     "_comment": "Starting resources per round — tune here, not in code",
-    "clicksPerRound":    6,
+    "clicksPerRound":    3,
     "refreshesPerRound": 3,
     "bossRoundInterval": 4
   },

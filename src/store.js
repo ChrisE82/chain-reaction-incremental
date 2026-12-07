@@ -328,6 +328,7 @@ function defaultState() {
     colorBuckets:        defaultRunColorBuckets(),
     totalBallsPurchased: 6,   // all 6 basic balls given at run start
     clicks:              { radiusLevel: 0, durationLevel: 0 },
+    extraClicks:         0,    // taps per round bought in the shop (on top of clicksPerRound)
     relics:              [],   // string[] — relic IDs, duplicates = stacks
     burnCount:           0,    // # of Burn uses this run
     prestigeCount:       0,
@@ -582,6 +583,38 @@ export function tryPurchaseNextBall() {
   return colorKey
 }
 
+// Shop test (2026-12-07): normal balls are bought from random shop offers, not in order.
+// Returns true on success. Price is nextBallCost (balls owned), set by the caller.
+export function tryPurchaseBall(colorKey, cost) {
+  const bkt = state.colorBuckets[colorKey]
+  if (!bkt || state.coins < cost) return false
+  state.coins -= cost
+  bkt.ballsOwned++
+  state.totalBallsPurchased++
+  state.stats.current.ballsPurchased++
+  state.stats.allTime.ballsPurchased++
+  const cs = state.stats.byColor[colorKey]
+  if (cs) cs.ballsPurchased++
+  saveState(state, true)
+  return true
+}
+/** Colors a shop ball offer may roll (Warm/Cool Order relics limit it to one group). */
+export function shopBallColors(st) { return COLOR_ORDER.filter(c => _colorAllowed(st, c)) }
+
+// Taps per round: a small base plus taps bought in the shop.
+export function roundClicks(st) { return RoundConfig.clicksPerRound + (st.extraClicks ?? 0) }
+/** Price of the next extra tap: half the current goal (min 150), ×1.6 per tap already bought. */
+export function extraClickCost(st, goal) {
+  return Math.ceil(Math.max(150, 0.5 * (goal || 300)) * Math.pow(1.6, st.extraClicks ?? 0))
+}
+export function tryBuyExtraClick(cost) {
+  if (state.coins < cost) return false
+  state.coins -= cost
+  state.extraClicks = (state.extraClicks ?? 0) + 1
+  saveState(state, true)
+  return true
+}
+
 // Returns true if the upgrade was purchased.
 export function tryPurchaseColorUpgrade(color, upgradeType) {
   const bkt = state.colorBuckets[color]
@@ -644,7 +677,7 @@ export function advanceRound(coinsCarried) {
     number:        nextNum,
     actNumber:     nextAct,
     isBoss:        isBossRound(nextNum),
-    clicksLeft:    RoundConfig.clicksPerRound,
+    clicksLeft:    roundClicks(state),
     refreshesLeft: RoundConfig.refreshesPerRound,
     goal:          nextGoal,
     runOver:       false,
@@ -664,6 +697,7 @@ export function startNewRun() {
   state.colorBuckets        = freshBuckets
   state.totalBallsPurchased = 6
   state.clicks              = { radiusLevel: 0, durationLevel: 0 }
+  state.extraClicks         = 0
   state.relics              = []
   state.burnCount           = 0
   state.prestigeCount       = 0

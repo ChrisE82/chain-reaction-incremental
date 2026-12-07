@@ -18,6 +18,7 @@ import {
   getRoundGoal, isBossRound, RoundConfig,
   // ── Store system ──
   getRelics, buyRelic, buySpecialBall, burnBall, getBurnCost,
+  tryPurchaseBall, shopBallColors, roundClicks, extraClickCost, tryBuyExtraClick,
   SpecialBallDefs, RelicDefs, StoreConfig,
   getRelicEffects, WARM_COLORS, COOL_COLORS, resolvedBucket,
 } from './store.js'
@@ -1600,7 +1601,12 @@ let _qbPrevSugKey    = ''
 let _shopCoinsShown  = -1
 
 // ── Purchases (shared by the dock, the phone sheet and the between-round store) ──
+// Shop test (2026-12-07): normal balls come only from between-round shop offers.
+const BALLS_FROM_SHOP = true
+if (BALLS_FROM_SHOP) qbBallBtn.style.display = 'none'
+
 function buyNextBall() {
+  if (BALLS_FROM_SHOP) return null
   const colorKey = devFreeUpgradesEnabled ? devFreeUnlockNextBall() : tryPurchaseNextBall()
   if (!colorKey) return null
   addBallForColor(colorKey)
@@ -1921,8 +1927,8 @@ function buildShop() {
   const coinsNow = () => getState().coins
   const rebuild = () => { buildShop(); updateHUD() }
 
-  // Next ball
-  {
+  // Next ball (off while testing balls as shop offers)
+  if (!BALLS_FROM_SHOP) {
     const nextColor = getNextPurchaseColor(st)
     const cost      = nextBallCost(st)
     const row = document.createElement('div')
@@ -2264,7 +2270,7 @@ function updateRoundHUD() {
   const st = getState()
 
   if (rd.clicksLeft !== _prevClicks) {
-    const total = Math.max(RoundConfig.clicksPerRound, rd.clicksLeft)
+    const total = Math.max(roundClicks(getState()), rd.clicksLeft)
     hudTapsEl.innerHTML = Array.from({ length: total }, (_, i) => `<i${i < rd.clicksLeft ? '' : ' class="used"'}></i>`).join('')
     hudTapsEl.classList.toggle('last-one', rd.clicksLeft === 1)
     hudTapsEl.setAttribute('aria-label', `${rd.clicksLeft} taps left`)
@@ -2365,6 +2371,15 @@ function buildBetweenStore() {
   }
   const ballOffers = allBallCombos.slice(0, 2)
 
+  // 3 normal balls of random colors (distinct; Warm/Cool Order limit the group)
+  const normalColors = shopBallColors(st)
+  for (let i = normalColors.length - 1; i > 0; i--) {
+    const j = Math.floor(storeRng() * (i + 1));
+    [normalColors[i], normalColors[j]] = [normalColors[j], normalColors[i]]
+  }
+  const normalOffers = normalColors.slice(0, 3)
+  const purchasedNormals = new Set()
+
   // Build list of available relic offers (exclude sold-out non-stackables)
   const currentRelics = st.relics ?? []
   const availRelics = Object.values(RelicDefs).filter(rd2 => {
@@ -2435,6 +2450,37 @@ function buildBetweenStore() {
 
     const cards = document.createElement('div')
     cards.className = 'cards'
+
+    // Normal balls (price = next ball price, rises with each ball owned)
+    normalOffers.forEach((colorKey, idx) => {
+      const hex = COLOR_HEX[colorKey]
+      const cost = nextBallCost(getState())
+      cards.appendChild(offerCard({
+        k: hex,
+        art: `<span class="orb orb--big" style="--c:${hex}"></span>`,
+        name: `${colorName(colorKey)} ball`,
+        sub: `<span class="lbl" style="color:${hex}">${colorName(colorKey)}</span>`,
+        up: 'one more ball · board grows', down: '',
+        cost, spendable,
+        status: purchasedNormals.has(idx) ? 'Bought' : null,
+        onBuy: () => { if (tryPurchaseBall(colorKey, nextBallCost(getState()))) { purchasedNormals.add(idx); invalidateUpgradeSuggestion(); renderStore() } },
+      }))
+    })
+
+    // Extra tap per round
+    {
+      const cost = extraClickCost(getState(), goalAmt)
+      const n = roundClicks(getState())
+      cards.appendChild(offerCard({
+        k: 'var(--white)',
+        art: `<span class="art-icon" style="font-size:56px">+1</span>`,
+        name: 'Extra tap',
+        sub: `<span class="lbl">${n} taps per round now</span>`,
+        up: `${n + 1} taps every round`, down: '',
+        cost, spendable, status: null,
+        onBuy: () => { if (tryBuyExtraClick(extraClickCost(getState(), goalAmt))) renderStore() },
+      }))
+    }
 
     // Special balls
     ballOffers.forEach((offer, idx) => {
