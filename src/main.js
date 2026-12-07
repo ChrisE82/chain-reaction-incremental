@@ -355,6 +355,7 @@ let cycleBaseEarned         = 0   // coins from b.value only (no chain-end bonus
 const AUTO_UPGRADE_INTERVAL = 1000   // ms between upgrade attempts
 let   autoUpgradeTimer      = 0
 
+function runAutoUpgradeSteps(sub, steps) { for (let i = 0; i < steps; i++) runAutoUpgrade(sub) }
 function runAutoUpgrade(dt) {
   const st = getState()
   if (st.prestigeCount <= 0 || !st.autoUpgradeEnabled) return
@@ -873,11 +874,7 @@ function loop(ts) {
   // Gamepad navigation tick
   updateGamepad(dt)
 
-  // Lerp arena scale toward target (ball-count driven).
-  {
-    const target = getArenaScale(effectiveBallCount(getState()))
-    currentArenaScale += (target - currentArenaScale) * Math.min(1, dt * 0.004)
-  }
+  // Arena scale lerp runs inside update() (game time), so game speed can't change board size over time.
   arenaW = VIRTUAL_W * currentArenaScale
   arenaH = gamePlayH * currentArenaScale
   rs.currentArenaScale = currentArenaScale
@@ -902,15 +899,17 @@ function loop(ts) {
   // Game speed: run the normal fixed-size update several times per frame instead of
   // a bigger dt, so physics and collisions are identical to 1× (no tunnelling).
   // Holding right-click adds ×4 on top, but only while lining up a shot.
-  // A fractional remainder (slow speeds) runs as one update with a shorter dt.
+  // Every speed runs the same half-frame step (dt/2), just more or fewer of them per
+  // frame (¼× = 1, ½× = 2, 1× = 4, 2× = 8, 5× = 20), so physics, collisions and
+  // payouts are identical at every speed.
   {
-    const steps = gameSpeed * STEP_BASE
-    let n = steps
-    for (; n >= 1; n--) update(dt)
-    if (n > 0) update(dt * n)
+    const sub = dt / 2
+    const steps = Math.round(gameSpeed * STEP_BASE * 2)
+    for (let i = 0; i < steps; i++) update(sub)
     if (fastForwardHeld) {
-      for (let i = steps; i < steps * FAST_FORWARD_STEPS && canFastForward(); i++) update(dt)
+      for (let i = steps; i < steps * FAST_FORWARD_STEPS && canFastForward(); i++) update(sub)
     }
+    runAutoUpgradeSteps(sub, steps)
   }
 
   // Camera: maps world space (0..arenaW × 0..arenaH) into virtual space (0..VIRTUAL_W × 0..gamePlayH).
@@ -960,7 +959,6 @@ function loop(ts) {
   ctx.shadowBlur = 0
   ctx.restore()
 
-  runAutoUpgrade(dt)
   updateHUD()
 }
 
@@ -1071,6 +1069,14 @@ function update(dt) {
   const spring = Math.min(1, dt * 0.018)
 
   for (const b of balls) b.wigTimer = Math.min(b.wigTimer + dt, WIGGLE_DUR)
+
+  // Lerp arena scale toward target (ball-count driven), in game time.
+  {
+    const target = getArenaScale(effectiveBallCount(getState()))
+    currentArenaScale += (target - currentArenaScale) * Math.min(1, dt * 0.004)
+    arenaW = VIRTUAL_W * currentArenaScale
+    arenaH = gamePlayH * currentArenaScale
+  }
 
   // Move idle balls; run respawn countdown
   for (const b of balls) {
@@ -1241,7 +1247,7 @@ function update(dt) {
 
   // Decay screen shake — fast falloff creates a sharp "thump" rather than sustained rattle
   if (chainShakeAmt > 0) {
-    chainShakeAmt *= 0.65
+    chainShakeAmt *= Math.pow(0.65, dt / (1000 / 60))
     if (chainShakeAmt < 0.01) chainShakeAmt = 0
   }
 
@@ -2687,6 +2693,10 @@ function endRound() {
 }
 
 function startRound() {
+  // New round = fresh board: snap to its size (balls bought in the shop) instead of lerping.
+  currentArenaScale = getArenaScale(effectiveBallCount(getState()))
+  arenaW = VIRTUAL_W * currentArenaScale
+  arenaH = gamePlayH * currentArenaScale
   // Hide all overlays
   roundEndOverlay.classList.add('hidden')
   bossRewardOverlay.classList.add('hidden')
