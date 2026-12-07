@@ -34,6 +34,7 @@ const RELIC_SHAPE = {
   warm_order:     'M0-16L5-5L16 0L5 5L0 16L-5 5L-16 0L-5-5Z',
   cool_order:     'M0-16L4-4L16 0L4 4L0 16L-4 4L-16 0L-4-4Z M0-6L6 0L0 6L-6 0Z',
   cramped:        'M-14-14H14V14H-14Z M-7-7H7V7H-7Z',
+  overcharge:     'M3-16L-9 2H0L-3 16L9-2H0Z',
 }
 const RARITY_STROKE = { common: 'var(--steel)', uncommon: 'var(--white)', rare: 'url(#rg-prism)', legendary: 'var(--gold)' }
 export function relicSvg(relic, size = 44) {

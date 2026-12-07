@@ -56,6 +56,8 @@ export function applyRelicStats(stats, colorKey, st, bkt = st.colorBuckets?.[col
   if (has(st, 'monochrome'))  all(colorKey === topColor(st) ? 1.3 : 0.7)
   if (has(st, 'crowd'))       stats.maxRadius *= 0.9
   if (has(st, 'cramped'))     stats.holdMs *= 0.6
+  const oc = (st.relics ?? []).filter(r => r === 'overcharge').length
+  if (oc)                     stats.value *= Math.pow(1.6, oc)   // −1 tap per round each: see store.js roundClicks
   stats.holdMs = Math.round(stats.holdMs)
   stats.value  = Math.round(stats.value)
   return stats

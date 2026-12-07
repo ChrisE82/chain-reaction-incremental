@@ -113,7 +113,8 @@
       { "id": "crowd",          "name": "Crowd",          "cost": 450, "rarity": "uncommon", "stackable": false, "desc": "+1 ball of every color · Size −10%" },
       { "id": "warm_order",     "name": "Warm Order",     "cost": 700, "rarity": "legendary", "stackable": false, "desc": "Ball buys skip cool colors · Balls cost ×1.5" },
       { "id": "cool_order",     "name": "Cool Order",     "cost": 700, "rarity": "legendary", "stackable": false, "desc": "Ball buys skip warm colors · Balls cost ×1.5" },
-      { "id": "cramped",        "name": "Cramped",        "cost": 450, "rarity": "common", "stackable": false, "desc": "Board 20% smaller · Hold −40%" }
+      { "id": "cramped",        "name": "Cramped",        "cost": 450, "rarity": "common", "stackable": false, "desc": "Board 20% smaller · Hold −40%" },
+      { "id": "overcharge",     "name": "Overcharge",     "cost": 500, "rarity": "uncommon", "stackable": true, "maxStack": 3, "desc": "All coins ×1.6 · −1 tap every round · Stacks up to 3" }
     ]
   }
 }

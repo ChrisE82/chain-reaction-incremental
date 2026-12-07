@@ -51,14 +51,16 @@ export const RoundConfig = {
 }
 
 /** Return the coin goal for a given 1-indexed round number. */
-// Economy v2 (first guess, not yet tuned in the sim): hand-set early quotas,
-// then ×1.4 a round through round 12 (main run), then accelerating (endless).
-const V2_GOALS = [200, 300, 450, 650, 900, 1250, 1700]
+// Economy v2, fitted in the sim to the shop-ball rules (3 taps, balls only from shop offers)
+// with the first-principles doc's laws: early quotas ~30% of a good player's typical income
+// (luck law), ×1.6 a round to round 12 (matches reinvested income growth), then the step
+// itself grows ×1.12 a round (Balatro-style endless). tools/econ/play3.mjs variant C.
+const V2_GOALS = [150, 300, 400, 550, 750, 1000, 1300]
 export function getRoundGoal(roundNumber) {
   const idx = roundNumber - 1
   if (idx < V2_GOALS.length) return V2_GOALS[idx]
   let g = V2_GOALS[V2_GOALS.length - 1]
-  for (let r = V2_GOALS.length + 1; r <= roundNumber; r++) g *= r <= 12 ? 1.4 : 1.4 * Math.pow(1.1, r - 12)
+  for (let r = V2_GOALS.length + 1; r <= roundNumber; r++) g *= r <= 12 ? 1.6 : 1.6 * Math.pow(1.12, r - 12)
   return Math.round(g)
 }
 

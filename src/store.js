@@ -121,7 +121,8 @@ export function ownedBallCount(st) {
 export function nextBallCost(state) {
   const n = ownedBallCount(state)
   const orderMult = (state.relics ?? []).some(r => r === 'warm_order' || r === 'cool_order') ? 1.5 : 1
-  return Math.ceil(150 * Math.pow(1.25, n - 6) * orderMult)
+  // ×1.25 a ball up to 20 balls, then ×1.6 (the doc's cost kink: a soft ceiling on balls)
+  return Math.ceil(150 * Math.pow(1.25, Math.min(n, 20) - 6) * Math.pow(1.6, Math.max(0, n - 20)) * orderMult)
 }
 
 // ─── Tap upgrade costs ────────────────────────────────────────────────────
@@ -602,7 +603,10 @@ export function tryPurchaseBall(colorKey, cost) {
 export function shopBallColors(st) { return COLOR_ORDER.filter(c => _colorAllowed(st, c)) }
 
 // Taps per round: a small base plus taps bought in the shop.
-export function roundClicks(st) { return RoundConfig.clicksPerRound + (st.extraClicks ?? 0) }
+export function roundClicks(st) {
+  const oc = (st.relics ?? []).filter(r => r === 'overcharge').length   // Overcharge: −1 tap each
+  return Math.max(1, RoundConfig.clicksPerRound + (st.extraClicks ?? 0) - oc)
+}
 /** Price of the next extra tap: half the current goal (min 150), ×1.6 per tap already bought. */
 export function extraClickCost(st, goal) {
   return Math.ceil(Math.max(150, 0.5 * (goal || 300)) * Math.pow(1.6, st.extraClicks ?? 0))
