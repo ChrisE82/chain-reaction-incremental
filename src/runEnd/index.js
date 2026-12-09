@@ -1,30 +1,64 @@
-// src/runEnd/index.js — the two run-ending prototypes (see mode.js).
+// src/runEnd/index.js — the hybrid run ending.
 //
-// main.js calls these hooks; everything run-end specific lives here so it can be
-// dropped or swapped without touching the round/shop code.
+// Run shape: a boss every 6 rounds (mode.js). Round 12's boss wins the run;
+// after that the run can go on in endless, with a boss every 6 rounds.
 //
+// Meta currency (name in META below, so a rename is one line):
+//   • Silent until the run's first boss is beaten. Before that nothing is earned
+//     and nothing about it is shown. A player who has never beaten a boss never
+//     sees it at all.
+//   • The first boss kill of a run pays the first currency and offers
+//     "cash out" or "continue".
+//   • ONE free bank, ever: the player's first-ever boss kill banks a small share
+//     for free, to teach banking. Never again after that.
+//   • After the first boss, each cleared round adds to an AT-RISK pot.
+//   • Shop Bank cards cost coins (a share of the NEXT quota, expensive) and
+//     PROTECT a percentage of the pot (moves it to "safe").
+//   • Later bosses (round 12, every endless boss) lock the whole pot in (safe).
+//   • Failing a round loses everything not safe. Cashing out (shop strip, or the
+//     boss screen) ends the run and keeps pot + safe.
+//
+// main.js calls these hooks:
 //   popMult(colorKey)          coin multiplier per pop (boss twist: Eclipse)
 //   chainBonus(len, bonus)     chain-end bonus after boss twists (Fizzle)
-//   onNewRun()                 after store.startNewRun(): endless off, Lab head starts
-//   onRoundStart(showBanner)   per-round rules (Short fuse, Lab refreshes) + boss banner
+//   onNewRun()                 after store.startNewRun(): reset pot, Lab head starts
+//   onRoundStart()             per-round rules (Short fuse, Lab refreshes) + boss banner
 //   hudText()                  short line under the round number
-//   storeHeadText(rd)          line in the shop header
-//   storeCards(ctx)            extra shop cards (prestige: Bank Fallout)
-//   storeHeadButtons(ctx)      extra shop header buttons (prestige: Cash out)
-//   onRoundPassed(rd, ctx)     true if handled (boss beaten / run won)
-//   onRunFailed(rd, ctx)       true if handled (prestige: settle pot, go to Lab)
+//   roundClearRows(rd)         extra rows on the "Round cleared" screen
+//   storeHeadText(rd)          strip at the top of the shop
+//   storeCards(ctx)            Bank cards in the shop
+//   storeHeadButtons(ctx)      Cash out button in the shop strip
+//   onRoundPassed(rd, ctx)     true if handled (boss rounds)
+//   onRunFailed(rd, ctx)       true if handled
+//   onReloadRunOver(ctx)       reopen the end screen after a reload
 
 import './runEnd.css'
-import { RUN_END_MODE, FINAL_ROUND, ENDLESS_BOSS_EVERY } from './mode.js'
+import { FINAL_ROUND, BOSS_EVERY } from './mode.js'
 import { getState, getRoundState, setRoundState, saveNow, COLOR_ORDER, COLOR_HEX } from '../store.js'
-import { RelicDefs } from '../balance/config.js'
+import { RelicDefs, getRoundGoal } from '../balance/config.js'
 import { seededRng, deriveRoundSeed } from '../rng.js'
 import { fmt } from '../ui/fmt.js'
 import { colorName } from '../ui/shopGrid.js'
 
-export { RUN_END_MODE }
-const BOSS = RUN_END_MODE === 'boss'
-const PRESTIGE = RUN_END_MODE === 'prestige'
+// ─── Name and first-guess numbers (ALL TUNABLE) ───────────────────────────
+
+/** Meta currency name. Rename pending: change it here only. */
+export const META = { name: 'Fallout', icon: '☢' }
+
+const TUNE = {
+  firstBossPay: 10,          // first boss of a run pays this into the pot
+  bossPay:      10,          // every later boss (round 12, endless) pays this, then locks the pot
+  roundPay:     n => n,      // a cleared normal round after the first boss pays its round number
+  freeBankShare: 0.25,       // the one free bank ever: this share of the pot (rounded up)
+  // Bank cards: protect pct of the current pot, cost = costShare × NEXT quota.
+  banks: [
+    { pct: 25, costShare: 0.15 },
+    { pct: 50, costShare: 0.35 },
+  ],
+  repeatBankMult: 1.6,       // each further bank in one shop visit costs this much more
+}
+
+const C = n => `<span class="fall">${META.icon} ${fmt(n)}</span>`
 const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
 
 // ─── Small modal helper (several buttons) ─────────────────────────────────
@@ -52,80 +86,101 @@ function closeModal() { _modal?.remove(); _modal = null }
 const ledger = rows => `<div class="ledger">${rows.map(([l, v, c = 'v']) =>
   `<span class="lbl">${l}</span><span class="dots"></span><span class="${c}">${v}</span>`).join('')}</div>`
 
-// ═══ A: BOSS ═══════════════════════════════════════════════════════════════
+// ─── Bosses ───────────────────────────────────────────────────────────────
 
 const TWISTS = {
   eclipse: {
     name: 'Eclipse',
     rule: c => `<b style="color:${COLOR_HEX[c]}">${colorName(c)}</b> balls pay nothing`,
-    plain: c => `${colorName(c)} balls pay nothing`,
   },
   fizzle: {
     name: 'Fizzle',
     rule: () => 'Only chains of <b>10+</b> pay a chain bonus',
-    plain: () => 'Only chains of 10+ pay a chain bonus',
   },
   short_fuse: {
     name: 'Short fuse',
     rule: () => '<b>One tap fewer</b> this round',
-    plain: () => 'One tap fewer this round',
   },
 }
 const TWIST_IDS = Object.keys(TWISTS)
 
-/** Twist for boss round n: fixed by the run seed, so it can be shown from round 1. */
+/** Twist for boss round n: fixed by the run seed, so it can be shown ahead. */
 export function bossTwist(n) {
   const r = seededRng(deriveRoundSeed(getState().runSeed, n + 0x4b055))
   const id = TWIST_IDS[Math.floor(r() * TWIST_IDS.length)]
   const color = COLOR_ORDER[Math.floor(r() * COLOR_ORDER.length)]
-  return { id, color, ...TWISTS[id], ruleHtml: TWISTS[id].rule(color), ruleText: TWISTS[id].plain(color) }
+  return { id, color, name: TWISTS[id].name, ruleHtml: TWISTS[id].rule(color) }
 }
-function nextBossRound(n) {
-  if (n <= FINAL_ROUND) return FINAL_ROUND
-  return FINAL_ROUND + Math.ceil((n - FINAL_ROUND) / ENDLESS_BOSS_EVERY) * ENDLESS_BOSS_EVERY
-}
+const nextBossRound = n => Math.ceil(n / BOSS_EVERY) * BOSS_EVERY
 const activeTwist = () => {
   const rd = getRoundState()
-  return BOSS && rd?.isBoss ? bossTwist(rd.number) : null
+  return rd?.isBoss ? bossTwist(rd.number) : null
 }
 
-const BOSS_KEY = 'poppen_runend_boss'
-function bossRecord() { try { return JSON.parse(localStorage.getItem(BOSS_KEY)) ?? {} } catch { return {} } }
-function saveBossRecord(r) { localStorage.setItem(BOSS_KEY, JSON.stringify(r)) }
+// ─── Meta save (between runs) ─────────────────────────────────────────────
 
-// ═══ B: PRESTIGE (Fallout + Lab) ═══════════════════════════════════════════
-
-const META_KEY = 'poppen_meta_v1'
+const META_KEY = 'poppen_meta_v2'
 function meta() {
   let m
   try { m = JSON.parse(localStorage.getItem(META_KEY)) } catch { m = null }
   m ??= {}
-  m.fallout ??= 0; m.lv ??= {}; m.runs ??= 0; m.best ??= 0; m.totalEarned ??= 0
+  m.cur ??= 0; m.lv ??= {}; m.runs ??= 0; m.best ??= 0; m.totalEarned ??= 0; m.wins ??= 0
+  m.unlocked ??= false       // has ever beaten a boss: the meta layer is visible
+  m.freeBankUsed ??= false   // the one free bank, ever
   return m
 }
 function saveMeta(m) { localStorage.setItem(META_KEY, JSON.stringify(m)) }
 
-// Lab upgrades. Every one is a head start, never a new rule, so the run itself
-// stays the same game; per-color ones follow the "every upgrade is per color" rule.
+// Lab: permanent head starts (carried over from prototype B as placeholders
+// until the Payload/unlock design is built). Lead lining is gone: a failed
+// round now loses the whole unbanked pot.
 const LAB = [
-  { id: 'seed',      name: 'Seed money',  max: 4, cost: l => 5 * Math.pow(2, l),
+  { id: 'seed',    name: 'Seed money',  max: 4, cost: l => 5 * Math.pow(2, l),
     desc: l => `Start each run with ◆${75 * (l + 1)}` },
-  { id: 'refresh',   name: 'Spare board', max: 2, cost: l => [10, 25][l],
+  { id: 'refresh', name: 'Spare board', max: 2, cost: l => [10, 25][l],
     desc: l => `+${l + 1} refresh every round` },
-  { id: 'insurance', name: 'Lead lining', max: 2, cost: l => [8, 20][l],
-    desc: l => `Keep ${50 + 25 * l}% of your pot when a run fails` },
-  { id: 'relic',     name: 'Lucky charm', max: 1, cost: () => 15,
+  { id: 'relic',   name: 'Lucky charm', max: 1, cost: () => 15,
     desc: () => 'Start each run with a random common relic' },
 ]
 const VET_MAX = 2
 const vetCost = l => [6, 15][l]
-const keepPct = m => 25 + 25 * (m.lv.insurance ?? 0)
 
-/** Fallout gained by one bank in round n: grows with depth, so pushing on pays. */
-const bankGain = n => 1 + n
-/** Coin price of the k-th bank this shop visit. */
-const bankCost = (goal, k) => Math.ceil(0.4 * (goal || 300) * Math.pow(1.6, k))
-let _banksThisVisit = 0
+// ─── Run pot ──────────────────────────────────────────────────────────────
+
+const pot  = () => getState().rePot ?? 0
+const safe = () => getState().reSafe ?? 0
+const earning = () => !!getState().reEarning
+
+function settle(kind, extra = {}) {
+  const st = getState()
+  if (st.reSettled) return st.reSettled
+  const m = meta()
+  const lost = kind === 'fail' ? pot() : 0
+  const kept = kind === 'fail' ? safe() : pot() + safe()
+  m.cur += kept; m.totalEarned += kept; m.runs++
+  m.best = Math.max(m.best, extra.round ?? 0)
+  saveMeta(m)
+  st.rePot = 0; st.reSafe = 0
+  st.reSettled = { kind, lost, kept, ...extra }
+  saveNow()
+  return st.reSettled
+}
+
+function endScreenRows(s) {
+  const rows = []
+  if (s.rows) rows.push(...s.rows)
+  rows.push(['Reached', `Round ${s.round}`])
+  if (s.lost) rows.push(['Lost', C(s.lost), 'v bad'])
+  rows.push(['Kept', C(s.kept), 'v'])
+  return rows
+}
+const endTitle = s => s.kind === 'fail' ? (s.bossName ? `${s.bossName} wins` : 'Run over') : s.kind === 'won' ? 'Run won' : 'Cashed out'
+
+function cashOut(rd, newRun, kind = 'cash') {
+  setRoundState({ runOver: true })
+  const s = settle(kind, { round: rd.number })
+  openLab({ title: endTitle(s), kind: 'win', rows: endScreenRows(s), newRun })
+}
 
 // ═══ Hooks ═════════════════════════════════════════════════════════════════
 
@@ -143,23 +198,26 @@ export function onNewRun() {
   const st = getState()
   st.reEndless = false
   st.reSettled = null
-  st.falloutPot = 0
-  if (PRESTIGE) {
-    const m = meta()
-    st.coins += 75 * (m.lv.seed ?? 0)
-    for (const c of COLOR_ORDER) {
-      const v = m.lv['vet_' + c] ?? 0
-      if (!v) continue
-      const b = st.colorBuckets[c]
-      b.diameterLevel = (b.diameterLevel ?? 0) + v
-      b.durationLevel = (b.durationLevel ?? 0) + v
-      b.speedLevel    = (b.speedLevel ?? 0) + v
-    }
-    if (m.lv.relic) {
-      const commons = Object.values(RelicDefs).filter(r => (r.rarity ?? 'common') === 'common')
-      const r = seededRng(st.runSeed ^ 0x1ab)
-      if (commons.length) st.relics.push(commons[Math.floor(r() * commons.length)].id)
-    }
+  st.reEarning = false
+  st.rePot = 0
+  st.reSafe = 0
+  st.rePaid = 0
+  st.reFreeBank = null
+  st.reFirstBossRound = 0
+  const m = meta()
+  st.coins += 75 * (m.lv.seed ?? 0)
+  for (const c of COLOR_ORDER) {
+    const v = m.lv['vet_' + c] ?? 0
+    if (!v) continue
+    const b = st.colorBuckets[c]
+    b.diameterLevel = (b.diameterLevel ?? 0) + v
+    b.durationLevel = (b.durationLevel ?? 0) + v
+    b.speedLevel    = (b.speedLevel ?? 0) + v
+  }
+  if (m.lv.relic) {
+    const commons = Object.values(RelicDefs).filter(r => (r.rarity ?? 'common') === 'common')
+    const r = seededRng(st.runSeed ^ 0x1ab)
+    if (commons.length) st.relics.push(commons[Math.floor(r() * commons.length)].id)
   }
   saveNow()
 }
@@ -168,14 +226,16 @@ export function onRoundStart() {
   const rd = getRoundState()
   if (rd.reApplied) return
   const patch = { reApplied: true }
-  if (PRESTIGE) patch.refreshesLeft = rd.refreshesLeft + (meta().lv.refresh ?? 0)
+  patch.refreshesLeft = rd.refreshesLeft + (meta().lv.refresh ?? 0)
   const t = activeTwist()
   if (t?.id === 'short_fuse') patch.clicksLeft = Math.max(1, rd.clicksLeft - 1)
   setRoundState(patch)
   if (t) {
+    const locks = rd.number > BOSS_EVERY || earning()
     modal({
       title: `Boss: ${t.name}`, kind: 'boss',
-      html: `<p class="re-rule">${t.ruleHtml}</p>${ledger([['Quota', fmt(rd.goal), 'v money-c'], ['Round', rd.number]])}`,
+      html: `<p class="re-rule">${t.ruleHtml}</p>${ledger([['Quota', fmt(rd.goal), 'v money-c'], ['Round', rd.number]])}
+        ${meta().unlocked ? `<p class="re-note">${locks ? `Beat it to lock your pot in.` : `Beat it to start earning ${META.name}.`}</p>` : ''}`,
       buttons: [{ label: 'Fight &#8250;', onClick: () => {} }],
     })
   }
@@ -184,162 +244,205 @@ export function onRoundStart() {
 export function hudText() {
   const rd = getRoundState()
   if (!rd) return ''
-  if (BOSS) {
-    if (rd.isBoss) return `<span class="re-hud boss">Boss · ${bossTwist(rd.number).name}</span>`
-    const b = nextBossRound(rd.number)
-    return `<span class="re-hud">Boss in ${b - rd.number}</span>`
-  }
-  if (PRESTIGE) {
-    const pot = getState().falloutPot ?? 0
-    return pot ? `<span class="re-hud fall">☢ ${fmt(pot)} at risk</span>` : ''
-  }
-  return ''
+  const bossPart = rd.isBoss
+    ? `<span class="re-hud boss">Boss · ${bossTwist(rd.number).name}</span>`
+    : `<span class="re-hud">Boss in ${nextBossRound(rd.number) - rd.number}</span>`
+  const potPart = earning() ? `<span class="re-hud fall">${META.icon} ${fmt(pot())} at risk</span>` : ''
+  return bossPart + potPart
+}
+
+/** Extra rows on the normal "Round cleared" screen (pay was added in onRoundPassed). */
+export function roundClearRows(rd) {
+  if (!earning()) return []
+  return [[META.name, `+${META.icon} ${fmt(TUNE.roundPay(rd.number))} at risk`, 'v fall']]
 }
 
 export function storeHeadText(rd) {
-  if (BOSS) {
-    const n = rd.number + 1
-    const b = nextBossRound(n)
-    const t = bossTwist(b)
-    return `<span class="re-sh">${b === n ? 'Next round is the boss' : `Boss at round ${b}`}: <b>${t.name}</b>, ${t.ruleHtml}</span>`
-  }
-  if (PRESTIGE) {
-    const pot = getState().falloutPot ?? 0
-    const m = meta()
-    return `<span class="re-sh">Pot <b class="fall">☢ ${fmt(pot)}</b> at risk · Lab <b class="fall">☢ ${fmt(m.fallout)}</b> · fail and you keep ${keepPct(m)}%</span>`
-  }
-  return ''
+  const n = rd.number + 1
+  const b = nextBossRound(n)
+  const t = bossTwist(b)
+  const boss = `${b === n ? 'Next round is the boss' : `Boss at round ${b}`}: <b>${t.name}</b>, ${t.ruleHtml}`
+  if (!earning()) return `<span class="re-sh">${boss}</span>`
+  return `<span class="re-sh">Pot ${C(pot())} at risk · ${C(safe())} safe · fail a round and the pot is gone<br>${boss}</span>`
 }
 
+let _banksThisVisit = 0
 export function onStoreOpen() { _banksThisVisit = 0 }
 
-/** Prestige: Bank card in the shop's card grid. */
+/** Bank cards: pay coins to move a share of the at-risk pot to safe. */
 export function storeCards({ cards, offerCard, spendable, rerender }) {
-  if (!PRESTIGE) return
+  if (!earning() || pot() <= 0) return
   const rd = getRoundState()
-  const gain = bankGain(rd.number)
-  const cost = bankCost(rd.goal, _banksThisVisit)
-  cards.prepend(offerCard({
-    k: '#d4ff4a',
-    art: `<span class="re-rad">☢</span>`,
-    name: 'Bank fallout',
-    sub: `<span class="lbl">pot ☢ ${fmt(getState().falloutPot ?? 0)}</span>`,
-    up: `+☢ ${gain} to your pot (more each round)`,
-    down: 'Pot is at risk until you cash out',
-    cost, spendable, status: null,
-    onBuy: () => {
-      const st = getState()
-      if (st.coins - rd.goal < cost) return
-      st.coins -= cost
-      st.falloutPot = (st.falloutPot ?? 0) + gain
-      _banksThisVisit++
-      saveNow()
-      rerender()
-    },
-  }))
+  const nextGoal = getRoundGoal(rd.number + 1)
+  const repeat = Math.pow(TUNE.repeatBankMult, _banksThisVisit)
+  for (const bk of [...TUNE.banks].reverse()) {
+    const cost = Math.ceil(bk.costShare * nextGoal * repeat)
+    const amt = Math.ceil(pot() * bk.pct / 100)
+    cards.prepend(offerCard({
+      k: '#d4ff4a',
+      art: `<span class="re-rad">${META.icon}</span>`,
+      name: `Bank ${bk.pct}%`,
+      sub: `<span class="lbl">pot ${META.icon} ${fmt(pot())}</span>`,
+      up: `Make ${META.icon} ${fmt(amt)} of your pot safe`,
+      down: _banksThisVisit ? `Costs more each bank this visit` : 'The rest stays at risk',
+      cost, spendable, status: null,
+      onBuy: () => {
+        const st = getState()
+        if (st.coins - rd.goal < cost || pot() <= 0) return
+        const a = Math.ceil(pot() * bk.pct / 100)
+        st.coins -= cost
+        st.rePot = pot() - a
+        st.reSafe = safe() + a
+        _banksThisVisit++
+        saveNow()
+        rerender()
+      },
+    }))
+  }
 }
 
-/** Prestige: Cash out button in the shop header (two presses, no browser dialog). */
-export function storeHeadButtons({ container, rd, endRunToLab }) {
+/** Cash out button in the shop strip (two presses, no browser dialog). */
+export function storeHeadButtons({ container, rd, newRun, hideStore }) {
   container.querySelector('.re-cash')?.remove()
-  if (!PRESTIGE) return
+  if (!earning()) return
   const btn = document.createElement('button')
   btn.className = 'vb brk can lg re-cash'
   btn.setAttribute('data-nav', 'true')
-  const label = () => `Cash out <span class="fall">☢ ${fmt(getState().falloutPot ?? 0)}</span>`
+  const label = () => `Cash out ${C(pot() + safe())}`
   btn.innerHTML = label()
   let armed = false
   btn.onclick = () => {
-    if (!armed) { armed = true; btn.classList.add('armed'); btn.innerHTML = 'End run and keep it all?'; setTimeout(() => { armed = false; btn.classList.remove('armed'); btn.innerHTML = label() }, 3000); return }
-    const st = getState()
-    const m = meta()
-    const pot = st.falloutPot ?? 0
-    m.fallout += pot; m.totalEarned += pot; m.runs++; m.best = Math.max(m.best, rd.number)
-    saveMeta(m)
-    st.falloutPot = 0
-    st.reSettled = { cashedOut: true, pot, round: rd.number }
-    saveNow()
-    endRunToLab({ title: 'Cashed out', rows: [['Reached', `Round ${rd.number}`], ['Kept', `☢ ${fmt(pot)}`, 'v fall']] })
+    if (!armed) {
+      armed = true; btn.classList.add('armed'); btn.innerHTML = 'End run and keep it all?'
+      setTimeout(() => { armed = false; btn.classList.remove('armed'); btn.innerHTML = label() }, 3000)
+      return
+    }
+    hideStore()
+    cashOut(rd, newRun)
   }
   container.appendChild(btn)
 }
 export function refreshCashOut(container) {
   const sh = document.querySelector('#between-store .re-sh')
-  if (sh && PRESTIGE) sh.outerHTML = storeHeadText(getRoundState())
+  if (sh) sh.outerHTML = storeHeadText(getRoundState())
   const b = container.querySelector('.re-cash')
-  if (b && !b.classList.contains('armed')) b.innerHTML = `Cash out <span class="fall">☢ ${fmt(getState().falloutPot ?? 0)}</span>`
+  if (b && !b.classList.contains('armed')) b.innerHTML = `Cash out ${C(pot() + safe())}`
 }
 
-/** Called when a quota is met. Returns true if this module showed the screen. */
+/** Called when a quota is met. Pays into the pot; returns true on boss rounds (screen shown here). */
 export function onRoundPassed(rd, { carried, openShop, newRun }) {
-  if (!BOSS || !rd.isBoss) return false
   const st = getState()
-  const t = bossTwist(rd.number)
-  const rec = bossRecord()
-  if (rd.number === FINAL_ROUND && !st.reEndless) {
-    rec.wins = (rec.wins ?? 0) + 1
-    rec.best = Math.max(rec.best ?? 0, rd.number)
-    saveBossRecord(rec)
+  const n = rd.number
+  const firstPay = st.rePaid !== n   // a reload on this screen must not pay twice
+
+  if (!rd.isBoss) {
+    if (firstPay && earning()) {
+      st.rePot = pot() + TUNE.roundPay(n)
+      st.rePaid = n
+      saveNow()
+    }
+    return false
+  }
+
+  const t = bossTwist(n)
+  const m = meta()
+  const firstBossOfRun = !earning() || st.reFirstBossRound === n
+  if (firstPay) {
+    st.rePaid = n
+    if (!earning()) {
+      st.reEarning = true
+      st.reFirstBossRound = n
+      st.rePot = pot() + TUNE.firstBossPay
+      if (!m.freeBankUsed) {
+        const free = Math.ceil(st.rePot * TUNE.freeBankShare)
+        st.rePot -= free
+        st.reSafe = safe() + free
+        st.reFreeBank = { round: n, free }
+        m.freeBankUsed = true
+      }
+    } else {
+      st.rePot = pot() + TUNE.bossPay
+      st.reSafe = safe() + pot()   // later bosses lock the pot in
+      st.rePot = 0
+    }
+    m.unlocked = true
+    saveMeta(m)
+    saveNow()
+  }
+
+  const won = n === FINAL_ROUND && !st.reEndless
+  const cashBtn = { label: `Cash out ${C(pot() + safe())}`, primary: false, onClick: () => cashOut(rd, newRun, won ? 'won' : 'cash') }
+
+  if (firstBossOfRun) {
+    const fb = st.reFreeBank?.round === n ? st.reFreeBank : null
+    const html = fb
+      ? `<p class="re-rule">${t.name} is down. You earned your first <b class="fall">${META.name}</b>.</p>
+         ${ledger([['Boss pays', C(TUNE.firstBossPay)], ['Banked free', C(fb.free)], ['At risk', C(pot())]])}
+         <p class="re-note">${META.name} buys permanent head starts between runs. From now on every round you clear adds to your pot, but the pot is <b>at risk</b>: fail a round and you lose everything not banked.</p>
+         <p class="re-note">Banking costs coins in the shop and only makes part of the pot safe. This first bank was free, the only free one you get. Cash out in any shop to keep it all. The next boss locks the pot in.</p>`
+      : `<p class="re-rule">${t.name} is down.</p>
+         ${ledger([['Boss pays', C(TUNE.firstBossPay)], ['At risk', C(pot())], ['Safe', C(safe())], ['To spend', fmt(carried), 'num money']])}
+         <p class="re-note">Cash out now and keep it, or push on: each round adds to the pot, a fail loses what isn't banked, and the boss at round ${n + BOSS_EVERY} locks it in.</p>`
+    modal({
+      title: 'Boss beaten', kind: 'win', html,
+      buttons: [cashBtn, { label: 'Continue &#8250;', onClick: () => openShop('Boss beaten') }],
+    })
+  } else if (won) {
+    m.wins = (m.wins ?? 0) + (firstPay ? 1 : 0)
+    saveMeta(m)
     modal({
       title: 'Run won', kind: 'win',
-      html: `<p class="re-rule">You beat <b>${t.name}</b>.</p>${ledger([
+      html: `<p class="re-rule">You beat <b>${t.name}</b>. Your pot is locked in.</p>${ledger([
+        ['Boss pays', C(TUNE.bossPay)],
+        ['Safe', C(safe())],
         ['Run earned', fmt(st.stats.current.totalEarned), 'v money-c'],
-        ['Best chain', st.stats.bestChainLength ?? 0],
-        ['Runs won', rec.wins],
-      ])}<p class="re-note">Keep going: the quota keeps climbing and a new boss comes every ${ENDLESS_BOSS_EVERY} rounds.</p>`,
+        ['Runs won', m.wins],
+      ])}<p class="re-note">Or keep going: a new pot starts, the quota keeps climbing and a boss comes every ${BOSS_EVERY} rounds to lock it in.</p>`,
       buttons: [
-        { label: '&#9654; New run', primary: false, onClick: newRun },
+        { label: `Cash out ${C(safe())}`, primary: false, onClick: () => cashOut(rd, newRun, 'won') },
         { label: 'Keep going: endless &#8250;', onClick: () => { st.reEndless = true; saveNow(); openShop('Boss beaten') } },
       ],
     })
   } else {
-    rec.best = Math.max(rec.best ?? 0, rd.number)
-    saveBossRecord(rec)
     modal({
       title: 'Boss beaten', kind: 'win',
-      html: `<p class="re-rule">${t.name} is down.</p>${ledger([['To spend', fmt(carried), 'num money'], ['Next boss', `Round ${rd.number + ENDLESS_BOSS_EVERY}`]])}`,
-      buttons: [{ label: 'Open shop &#8250;', onClick: () => openShop('Boss beaten') }],
+      html: `<p class="re-rule">${t.name} is down. Your pot is locked in.</p>${ledger([
+        ['Boss pays', C(TUNE.bossPay)], ['Safe', C(safe())], ['To spend', fmt(carried), 'num money'], ['Next boss', `Round ${n + BOSS_EVERY}`],
+      ])}`,
+      buttons: [cashBtn, { label: 'Continue &#8250;', onClick: () => openShop('Boss beaten') }],
     })
   }
   return true
 }
 
-/** Called when a quota is missed. Returns true if this module showed the screen. */
+/** Called when a quota is missed: the at-risk pot is lost, safe is kept. */
 export function onRunFailed(rd, { newRun }) {
   const st = getState()
-  const short = [['Quota', fmt(rd.goal), 'v money-c'], ['You had', fmt(st.coins), 'v money-c'], ['Reached', `Round ${rd.number}`]]
-  if (BOSS) {
-    const rec = bossRecord()
-    rec.best = Math.max(rec.best ?? 0, rd.number - 1)
-    saveBossRecord(rec)
-    const t = rd.isBoss ? bossTwist(rd.number) : null
+  const t = rd.isBoss ? bossTwist(rd.number) : null
+  const rows = [['Quota', fmt(rd.goal), 'v money-c'], ['You had', fmt(st.coins), 'v money-c']]
+  const s = settle('fail', { round: rd.number, bossName: t?.name ?? null, rows })
+  if (!meta().unlocked) {
+    // Never beaten a boss: the meta layer stays invisible.
     modal({
-      title: t ? `${t.name} wins` : 'Run over', kind: 'fail',
-      html: ledger([...short, ['Best round', rec.best], ['Runs won', rec.wins ?? 0]]),
+      title: endTitle(s), kind: 'fail',
+      html: ledger([...rows, ['Reached', `Round ${rd.number}`]]),
       buttons: [{ label: '&#9654; New run', onClick: newRun }],
     })
     return true
   }
-  if (PRESTIGE) {
-    // Settle once (a reload on the fail screen must not pay twice).
-    if (!st.reSettled) {
-      const m = meta()
-      const pot = st.falloutPot ?? 0
-      const kept = Math.floor(pot * keepPct(m) / 100)
-      m.fallout += kept; m.totalEarned += kept; m.runs++; m.best = Math.max(m.best, rd.number - 1)
-      saveMeta(m)
-      st.reSettled = { pot, kept }
-      st.falloutPot = 0
-      saveNow()
-    }
-    const { pot, kept } = st.reSettled
-    openLab({ title: 'Run over', kind: 'fail', rows: [...short, ['Pot', `☢ ${fmt(pot)}`, 'v fall'], ['Kept', `☢ ${fmt(kept)}`, 'v fall']], newRun })
-    return true
-  }
-  return false
+  openLab({ title: endTitle(s), kind: 'fail', rows: endScreenRows(s), newRun })
+  return true
 }
 
-// ─── The Lab (prestige meta shop) ─────────────────────────────────────────
+/** Page reloaded while the run was over. */
+export function onReloadRunOver({ newRun }) {
+  const s = getState().reSettled
+  if (!s || !meta().unlocked) return false
+  openLab({ title: endTitle(s), kind: s.kind === 'fail' ? 'fail' : 'win', rows: endScreenRows(s), newRun })
+  return true
+}
+
+// ─── The Lab (meta shop between runs) ─────────────────────────────────────
 
 export function openLab({ title = 'The Lab', kind = 'win', rows = [], newRun }) {
   closeModal()
@@ -351,7 +454,7 @@ export function openLab({ title = 'The Lab', kind = 'win', rows = [], newRun }) 
     const m = meta()
     const row = (name, desc, lv, max, cost, onBuy, k) => {
       const maxed = lv >= max
-      const can = !maxed && m.fallout >= cost
+      const can = !maxed && m.cur >= cost
       const el = document.createElement('div')
       el.className = 're-lab-row'
       if (k) el.style.setProperty('--c', k)
@@ -361,19 +464,19 @@ export function openLab({ title = 'The Lab', kind = 'win', rows = [], newRun }) 
       b.className = 'vb brk' + (can ? ' can' : '')
       b.disabled = !can
       b.setAttribute('data-nav', 'true')
-      b.innerHTML = maxed ? 'Max' : `<span class="fall">☢ ${cost}</span>`
-      b.onclick = () => { const mm = meta(); if (mm.fallout < cost) return; mm.fallout -= cost; onBuy(mm); saveMeta(mm); render() }
+      b.innerHTML = maxed ? 'Max' : `<span class="fall">${META.icon} ${cost}</span>`
+      b.onclick = () => { const mm = meta(); if (mm.cur < cost) return; mm.cur -= cost; onBuy(mm); saveMeta(mm); render() }
       el.appendChild(b)
       return el
     }
     wrap.innerHTML = `<div class="modal brk re-lab-card ${kind === 'fail' ? 'reo-fail' : 'reo-win'}">
       <h2 class="o">${esc(title)}</h2>
       ${rows.length ? ledger(rows) : ''}
-      <div class="re-lab-head"><span class="lbl">The Lab · permanent head starts</span><span class="fall big">☢ ${fmt(m.fallout)}</span></div>
+      <div class="re-lab-head"><span class="lbl">The Lab · permanent head starts</span><span class="fall big">${META.icon} ${fmt(m.cur)}</span></div>
       <div class="re-lab-list"></div>
       <div class="re-lab-sub lbl">Veteran colors: start with +1 Size, Hold and Speed per level</div>
       <div class="re-lab-list re-vets"></div>
-      <p class="re-note">Runs ${m.runs} · best round ${m.best} · fallout earned ${fmt(m.totalEarned)}</p>
+      <p class="re-note">Runs ${m.runs} · won ${m.wins} · best round ${m.best} · ${META.name} earned ${fmt(m.totalEarned)}</p>
       <div class="actions"></div></div>`
     const list = wrap.querySelector('.re-lab-list')
     for (const u of LAB) {
@@ -393,12 +496,4 @@ export function openLab({ title = 'The Lab', kind = 'win', rows = [], newRun }) 
     wrap.querySelector('.actions').appendChild(go)
   }
   render()
-}
-
-/** Page reloaded while a run was over: reopen the Lab after a cash-out. */
-export function onReloadRunOver({ newRun }) {
-  const s = getState().reSettled
-  if (!PRESTIGE || !s?.cashedOut) return false
-  openLab({ title: 'Cashed out', rows: [['Reached', `Round ${s.round}`], ['Kept', `☢ ${fmt(s.pot)}`, 'v fall']], newRun })
-  return true
 }

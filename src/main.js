@@ -2629,7 +2629,7 @@ let bstoreReEl = null
 function openBetweenStore(rd, title) {
   const goalAmt = rd.goal
   bstoreTitle.textContent = title
-  bstoreRoundEl.textContent = rd.isBoss ? `Act ${rd.actNumber}` : `Round ${rd.number}`
+  bstoreRoundEl.textContent = `Round ${rd.number}`
   bstoreNextGoalEl.textContent = fmt(getRoundGoal(rd.number + 1))
   bstoreContinue.innerHTML = `Start round ${rd.number + 1} &#8250;`
   bstoreReEl ??= (() => {
@@ -2641,10 +2641,8 @@ function openBetweenStore(rd, title) {
   bstoreReEl.innerHTML = RunEnd.storeHeadText(rd)
   bstoreReEl.classList.toggle('hidden', !bstoreReEl.innerHTML)
   RunEnd.onStoreOpen()
-  RunEnd.storeHeadButtons({ container: bstoreReEl, rd, endRunToLab: ({ title, rows }) => {
+  RunEnd.storeHeadButtons({ container: bstoreReEl, rd, newRun, hideStore: () => {
     hideTip(); betweenStore.classList.add('hidden'); setOverlayZone(null)
-    setRoundState({ runOver: true })
-    RunEnd.openLab({ title, rows, newRun })
   } })
   setSheetOpen(false)
   betweenStore.classList.remove('hidden')
@@ -2686,7 +2684,7 @@ function endRound() {
   if (passed) {
     const carried = st.coins - rd.goal
     if (RunEnd.onRoundPassed(rd, { carried, openShop: t => openBetweenStore(rd, t), newRun })) {
-      // handled by the run-end prototype
+      // handled by src/runEnd (bosses)
     } else if (rd.isBoss) {
       bossRewardBody.innerHTML = `<div class="ledger"><span class="lbl">To spend</span><span class="dots"></span><span class="num money">${fmt(carried)}</span></div>`
       bossRewardOverlay.classList.remove('hidden')
@@ -2702,6 +2700,7 @@ function endRound() {
           ['Earned',     fmt(st.coins),        'v money'],
           ['Quota paid', '−' + fmt(rd.goal),   'v bad'],
           ['To spend',   fmt(carried),         'num money big'],
+          ...RunEnd.roundClearRows(rd),
         ],
         button: 'Open shop &#8250;',
         onClick: () => { roundEndOverlay.classList.add('hidden'); openBetweenStore(rd, 'Cleared') },
