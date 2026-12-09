@@ -10,7 +10,7 @@
 // The branch sets DEFAULT_MODE; ?runend=boss or ?runend=prestige overrides it.
 // No imports here: config.js reads this module.
 
-const DEFAULT_MODE = 'boss'
+const DEFAULT_MODE = 'prestige'
 
 const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('runend') : null
 export const RUN_END_MODE = q === 'boss' || q === 'prestige' ? q : DEFAULT_MODE
