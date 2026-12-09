@@ -8,6 +8,7 @@
 
 import raw from './balance.live.json'
 import { assertBalance } from './validate.js'
+import { isBossRoundForMode } from '../runEnd/mode.js'
 
 // Validated once on import. If the JSON is malformed or violates constraints,
 // this throws immediately and the game refuses to start — better than silent
@@ -65,8 +66,9 @@ export function getRoundGoal(roundNumber) {
 }
 
 /** Return true if the given 1-indexed round number is a boss round. */
+// Run-end prototypes decide boss rounds (src/runEnd/mode.js).
 export function isBossRound(roundNumber) {
-  return roundNumber % RoundConfig.bossRoundInterval === 0
+  return isBossRoundForMode(roundNumber)
 }
 
 // ── Store / relic system ──────────────────────────────────────────────────────

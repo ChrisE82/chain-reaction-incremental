@@ -487,6 +487,8 @@ function saveState(st, immediate = false) {   // eslint-disable-line no-unused-v
 
 // Exported so main.js can flush on pagehide / blur.
 export function flushSave() { _flushNow() }
+/** Mark state dirty and write it now (run-end prototypes mutate state directly). */
+export function saveNow() { saveState(state, true) }
 
 let state = loadState()
 export function getState() { return state }
