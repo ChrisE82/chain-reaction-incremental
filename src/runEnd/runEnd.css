@@ -1,0 +1,33 @@
+/* Run-end prototypes: boss banner, HUD line, Fallout, the Lab. Same "pure light" rules. */
+:root { --fall: #d4ff4a; }
+.re-overlay { z-index: 60; }
+.modal.re-boss { --k: var(--mag); }
+.modal.re-boss h2 { --k: var(--mag); font-size: 2.3rem; }
+.modal.re-boss .actions .vb.can { --k: var(--mag); }
+.re-rule { margin: 0; font: 600 1.15rem/1.4 var(--f-text); }
+.re-rule b { color: #fff; }
+.re-note { margin: 0; color: var(--mute); font-size: 0.92rem; }
+.re-hud { display: block; font: 700 0.62rem var(--f-num); letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); white-space: nowrap; margin-top: 0.2rem; }
+.re-hud.boss { color: #fff; text-shadow: 0 0 6px var(--mag), 0 0 14px var(--mag); }
+.re-hud.fall, .fall { color: var(--fall); text-shadow: 0 0 6px #d4ff4a88; }
+.fall.big { font: 900 1.6rem var(--f-num); }
+.re-sh { display: block; font: 600 0.92rem/1.3 var(--f-text); color: var(--mute); max-width: 34rem; }
+.re-sh b { color: #fff; }
+.re-rad { font-size: 4.2rem; color: var(--fall); text-shadow: 0 0 10px var(--fall), 0 0 26px #d4ff4a88; }
+.re-cash { --k: var(--fall) !important; }
+.re-cash.armed { --k: var(--bad) !important; }
+.re-lab .modal { width: min(42rem, 100%); max-height: 92vh; overflow-y: auto; }
+.re-lab-head { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--off); padding-top: 0.8rem; }
+.re-lab-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.re-lab-row { --c: var(--fall); display: flex; align-items: center; gap: 0.8rem; padding: 0.35rem 0; border-bottom: 1px dotted var(--off); }
+.re-lab-what { flex: 1; display: flex; flex-direction: column; }
+.re-lab-what b { font: 900 0.9rem var(--f-num); color: #fff; text-shadow: 0 0 8px var(--c); }
+.re-lab-what span { color: var(--mute); font-size: 0.9rem; }
+.re-lv { color: var(--c); letter-spacing: 0.15em; font-size: 0.8rem; }
+.re-lab-row .vb { padding: 0 0.8rem; min-width: 5rem; }
+.re-lab-sub { margin-top: 0.4rem; }
+.re-lab .actions { position: sticky; bottom: -1.8rem; background: #000; padding: 0.7rem 0 0.9rem; margin-bottom: -0.9rem; }
+@media (max-width: 700px) { .re-sh { font-size: 0.8rem; } .re-cash { font-size: 0.75rem; padding: 0 0.7rem; } }
+.re-strip { position: relative; z-index: 2; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 1.6rem; border-bottom: 1px solid var(--off); }
+.re-strip .re-sh { max-width: none; flex: 1; }
+@media (max-width: 700px) { .re-strip { padding: 0.5rem 0.8rem; } }

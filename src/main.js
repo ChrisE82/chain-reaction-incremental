@@ -33,6 +33,7 @@ import { getBallSprite, setSpriteRes } from './gfxCache.js'
 import { initGamepad, updateGamepad, getAimCursor, setOverlayZone } from './gamepad.js'
 import * as PlayFab from './playfab.js'
 import { fmt, fmtMult, fmtBonus } from './ui/fmt.js'
+import * as RunEnd from './runEnd/index.js'
 import '@fontsource/chakra-petch/500.css'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
@@ -417,7 +418,7 @@ function endChain() {
     const baseMult   = getChainMultiplier(chainLen)
     const catFactor  = 1 + 0.5 * relicFx().chainCatalyst
     const mult       = Math.floor(baseMult * catFactor)
-    const bonus      = relicChainBonus(getState().relics, chainLen, mult > 0 ? Math.floor(chainBase * mult) : 0)
+    const bonus      = RunEnd.chainBonus(chainLen, relicChainBonus(getState().relics, chainLen, mult > 0 ? Math.floor(chainBase * mult) : 0))
     if (bonus > 0) {
       addCoins(bonus)
       spawnChainBonusLabel(chainLen, mult, bonus)
@@ -713,11 +714,12 @@ function triggerBall(b, src) {
   // popping 3/3 feels as impactful as popping 30/30.
   const _pct = Math.min((chainIndex + 1) / Math.max(balls.length, 1), 1.0)
   spawnPopRing(b.x, b.y, b.color, b.baseRadius * 1.5, b.maxRadius * (2.2 + _pct * 0.8), chainIndex, _pct)
-  const coins = Math.round(b.value * relicFx().coinMult)
+  const _reMult = RunEnd.popMult(b.colorKey)
+  const coins = Math.round(b.value * relicFx().coinMult * _reMult)
   if (currentChain) {
     currentChain.index++
     currentChain.coins        += coins
-    currentChain.chainContrib += b.value   // chainPowerMult removed (prestige relic)
+    currentChain.chainContrib += b.value * _reMult   // chainPowerMult removed (prestige relic)
   }
   {
     addCoins(coins)
@@ -2277,6 +2279,14 @@ function updateHudRelics() {
   if (ids.length) renderRelicStrip(hudRelicsEl, ids)
 }
 
+let _prevReHud = null
+const hudReEl = (() => {
+  const el = document.createElement('div')
+  el.id = 'hud-runend'
+  hudRoundNumEl.parentElement.appendChild(el)
+  return el
+})()
+
 function updateRoundHUD() {
   updateHudRelics()
   const rd = getRoundState()
@@ -2297,6 +2307,8 @@ function updateRoundHUD() {
   }
   if (rd.goal   !== _prevGoal)     { hudGoalMaxEl.textContent  = fmt(rd.goal); _prevGoal = rd.goal }
   if (rd.number !== _prevRoundNum) { hudRoundNumEl.textContent = rd.number;    _prevRoundNum = rd.number }
+  const reHud = RunEnd.hudText()
+  if (reHud !== _prevReHud) { _prevReHud = reHud; hudReEl.innerHTML = reHud }
 
   const goalMet = st.coins >= rd.goal
   if (goalMet !== _prevGoalMet) {
@@ -2534,7 +2546,9 @@ function buildBetweenStore() {
         onBuy: () => { if (buyRelic(relic.id, v2RelicCost(relic))) { purchasedRelics.add(idx); _relicFx = null; renderStore() } },
       }))
     })
+    RunEnd.storeCards({ cards, offerCard, spendable, rerender: renderStore })
     bstoreGrid.appendChild(cards)
+    if (bstoreReEl) RunEnd.refreshCashOut(bstoreReEl)
 
     // Burn a ball
     {
@@ -2611,12 +2625,27 @@ function buildBetweenStore() {
   renderStore()
 }
 
+let bstoreReEl = null
 function openBetweenStore(rd, title) {
   const goalAmt = rd.goal
   bstoreTitle.textContent = title
   bstoreRoundEl.textContent = rd.isBoss ? `Act ${rd.actNumber}` : `Round ${rd.number}`
   bstoreNextGoalEl.textContent = fmt(getRoundGoal(rd.number + 1))
   bstoreContinue.innerHTML = `Start round ${rd.number + 1} &#8250;`
+  bstoreReEl ??= (() => {
+    const el = document.createElement('div')
+    el.className = 're-strip'
+    betweenStore.insertBefore(el, betweenStore.querySelector('.store-main'))
+    return el
+  })()
+  bstoreReEl.innerHTML = RunEnd.storeHeadText(rd)
+  bstoreReEl.classList.toggle('hidden', !bstoreReEl.innerHTML)
+  RunEnd.onStoreOpen()
+  RunEnd.storeHeadButtons({ container: bstoreReEl, rd, endRunToLab: ({ title, rows }) => {
+    hideTip(); betweenStore.classList.add('hidden'); setOverlayZone(null)
+    setRoundState({ runOver: true })
+    RunEnd.openLab({ title, rows, newRun })
+  } })
   setSheetOpen(false)
   betweenStore.classList.remove('hidden')
   setOverlayZone(betweenStore)
@@ -2656,7 +2685,9 @@ function endRound() {
   hideTip()
   if (passed) {
     const carried = st.coins - rd.goal
-    if (rd.isBoss) {
+    if (RunEnd.onRoundPassed(rd, { carried, openShop: t => openBetweenStore(rd, t), newRun })) {
+      // handled by the run-end prototype
+    } else if (rd.isBoss) {
       bossRewardBody.innerHTML = `<div class="ledger"><span class="lbl">To spend</span><span class="dots"></span><span class="num money">${fmt(carried)}</span></div>`
       bossRewardOverlay.classList.remove('hidden')
       setOverlayZone(bossRewardOverlay)
@@ -2678,6 +2709,7 @@ function endRound() {
     }
   } else {
     setRoundState({ runOver: true })
+    if (RunEnd.onRunFailed(rd, { newRun })) return
     showRoundModal({
       title: 'Run over', kind: 'fail',
       rows: [
@@ -2687,9 +2719,15 @@ function endRound() {
         ['Reached',  `Round ${rd.number}`,    'v'],
       ],
       button: '&#9654; New run',
-      onClick: () => { roundEndOverlay.classList.add('hidden'); setOverlayZone(null); startNewRun(); startRound() },
+      onClick: () => { roundEndOverlay.classList.add('hidden'); setOverlayZone(null); newRun() },
     })
   }
+}
+
+function newRun() {
+  startNewRun()
+  RunEnd.onNewRun()
+  startRound()
 }
 
 function startRound() {
@@ -2741,6 +2779,7 @@ function startRound() {
   }
   refillAllOwnedBalls()
 
+  RunEnd.onRoundStart()
   buildShop()
   updateRoundHUD()
   updateHUD()
@@ -2753,8 +2792,7 @@ if (btnEndRound) btnEndRound.addEventListener('click', endRoundEarly)
 // Wire the dev "New Run" button
 const devNewRunBtn = document.getElementById('dev-new-run')
 if (devNewRunBtn) devNewRunBtn.addEventListener('click', () => {
-  startNewRun()
-  startRound()
+  newRun()
   devPanel.classList.add('hidden')
 })
 
@@ -2830,13 +2868,16 @@ function init() {
 
   // If a previous run was left in a failed state, show the "New Run" screen.
   if (getState().round?.runOver) {
-    endRound()
+    if (!RunEnd.onReloadRunOver({ newRun })) endRound()
   } else if (getRoundState().clicksLeft <= 0) {
     // Saved after the last tap (page reloaded on the round-end screen or in the
     // shop): taps are spent, so the board would ignore every click forever.
     // Resume the round end instead: cleared -> shop, short -> run over.
     balls = []
     endRound()
+  } else {
+    RunEnd.onRoundStart()
+    updateRoundHUD()
   }
 
   // ── Gamepad ────────────────────────────────────────────────────────────
