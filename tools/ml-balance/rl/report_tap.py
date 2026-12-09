@@ -468,12 +468,10 @@ def main():
     TT = {("learned" if t == "learned" else t): T[t] for t in T if not t.startswith("learned-")}
     TT.update(extra)
     if any(r.get("trig") for t in TT.values() for r in t.values()):
-        md.append("## 6. Chain planning: do balls drift into blasts that are already holding?
-")
+        md.append("## 6. Chain planning: do balls drift into blasts that are already holding?\n")
         md.append("Every ball set off in a chain is counted by what hit it: a blast that was still growing (the ball was already close) "
                   "or a blast that had reached full size and was holding (the ball moved into it). A high holding share means the chain "
-                  "was set up so balls travel into holds, the way a planning human plays. Grid boards; share of all triggers.
-")
+                  "was set up so balls travel into holds, the way a planning human plays. Grid boards; share of all triggers.\n")
         md.append("| tapper | " + " | ".join(f"{n} balls" for n in BALLS) + " | all | of ball-blast triggers only |")
         md.append("|---|" + "---|" * (len(BALLS) + 2))
         plan_share = {}

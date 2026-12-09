@@ -1,0 +1,48 @@
+{
+  "limits": {
+    "decisionFrames": 2,
+    "reactionFrames": 6,
+    "tapNoise": 2.0,
+    "noiseScreen": true,
+    "maxRoundFrames": 0,
+    "maxWaitFrames": 2400,
+    "autoSettle": true
+  },
+  "sampler": {
+    "minBalls": 6,
+    "maxBalls": 48,
+    "maxLevel": 10,
+    "pUniform": 0.4,
+    "pPerColor": 0.4,
+    "pEarly": 0.4
+  },
+  "d": 128,
+  "layers": 2,
+  "seed": 1,
+  "obs_layout": [
+    17,
+    24
+  ],
+  "args": {
+    "run": "tools/ml-balance/runs/tap-v3",
+    "resume": false,
+    "hours": 3.0,
+    "servers": 22,
+    "envs": 64,
+    "steps": 32,
+    "epochs": 3,
+    "minibatch": 8192,
+    "lr": 0.0002,
+    "gamma": 0.999,
+    "lam": 0.95,
+    "clip": 0.2,
+    "ent": 0.01,
+    "vf": 0.5,
+    "ckpt_min": 5.0,
+    "snapshot_min": 60.0,
+    "limits": "{\"maxWaitFrames\":2400}",
+    "sampler": "{\"pEarly\":0.4}",
+    "d": 128,
+    "layers": 2
+  }
+}

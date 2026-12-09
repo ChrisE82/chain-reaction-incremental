@@ -1,0 +1,256 @@
+{
+ "seeds": 300,
+ "shops": [
+  "hint",
+  "builder",
+  "param-default"
+ ],
+ "tappers": [
+  "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-run-v3\\policy.pt",
+  "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-v3\\policy.pt",
+  "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-run\\policy.pt",
+  "skilled (scripted)"
+ ],
+ "table": [
+  {
+   "shop": "hint",
+   "tapper": "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-run-v3\\policy.pt",
+   "median": 12.0,
+   "mean": 15.096666666666666,
+   "p10": 4.0,
+   "ballCap": 0.41,
+   "earn_r1_3": 12.165,
+   "earn_r4_8": 101.0712,
+   "earn_r9p": 108.71666946168037,
+   "vs_skilled": {
+    "diff": 5.8566666666666665,
+    "lo": 4.866666666666666,
+    "hi": 6.86,
+    "win": 0.6633333333333333,
+    "tie": 0.07333333333333333,
+    "loss": 0.2633333333333333,
+    "n": 300
+   }
+  },
+  {
+   "shop": "hint",
+   "tapper": "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-v3\\policy.pt",
+   "median": 10.0,
+   "mean": 13.116666666666667,
+   "p10": 3.0,
+   "ballCap": 0.30666666666666664,
+   "earn_r1_3": 11.533333333333333,
+   "earn_r4_8": 78.24222222222222,
+   "earn_r9p": 65.70454233926816,
+   "vs_skilled": {
+    "diff": 3.8766666666666665,
+    "lo": 2.8665833333333333,
+    "hi": 4.83675,
+    "win": 0.55,
+    "tie": 0.1,
+    "loss": 0.35,
+    "n": 300
+   }
+  },
+  {
+   "shop": "hint",
+   "tapper": "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-run\\policy.pt",
+   "median": 10.0,
+   "mean": 11.403333333333334,
+   "p10": 4.0,
+   "ballCap": 0.17333333333333334,
+   "earn_r1_3": 5.775,
+   "earn_r4_8": 13.143292307692308,
+   "earn_r9p": 22.612229779371557,
+   "vs_skilled": {
+    "diff": 2.1633333333333336,
+    "lo": 1.26,
+    "hi": 3.0566666666666666,
+    "win": 0.5266666666666666,
+    "tie": 0.09666666666666666,
+    "loss": 0.37666666666666665,
+    "n": 300
+   }
+  },
+  {
+   "shop": "hint",
+   "tapper": "skilled (scripted)",
+   "median": 9.0,
+   "mean": 9.24,
+   "p10": 5.0,
+   "ballCap": 0.0033333333333333335,
+   "earn_r1_3": 5.11,
+   "earn_r4_8": 5.158461538461538,
+   "earn_r9p": 3.5786359766868383,
+   "vs_skilled": {
+    "diff": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "win": 0.0,
+    "tie": 1.0,
+    "loss": 0.0,
+    "n": 300
+   }
+  },
+  {
+   "shop": "builder",
+   "tapper": "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-run-v3\\policy.pt",
+   "median": 8.0,
+   "mean": 8.63,
+   "p10": 4.0,
+   "ballCap": 0.06666666666666667,
+   "earn_r1_3": 10.575,
+   "earn_r4_8": 14.05,
+   "earn_r9p": 0.532958907035483,
+   "vs_skilled": {
+    "diff": 0.74,
+    "lo": 0.12983333333333338,
+    "hi": 1.3833333333333333,
+    "win": 0.4666666666666667,
+    "tie": 0.11666666666666667,
+    "loss": 0.4166666666666667,
+    "n": 300
+   }
+  },
+  {
+   "shop": "builder",
+   "tapper": "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-v3\\policy.pt",
+   "median": 8.0,
+   "mean": 8.156666666666666,
+   "p10": 4.0,
+   "ballCap": 0.01,
+   "earn_r1_3": 8.425,
+   "earn_r4_8": 10.885555555555555,
+   "earn_r9p": 1.487447627399396,
+   "vs_skilled": {
+    "diff": 0.26666666666666666,
+    "lo": -0.2400833333333333,
+    "hi": 0.7467500000000004,
+    "win": 0.47,
+    "tie": 0.13,
+    "loss": 0.4,
+    "n": 300
+   }
+  },
+  {
+   "shop": "builder",
+   "tapper": "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-run\\policy.pt",
+   "median": 8.0,
+   "mean": 8.953333333333333,
+   "p10": 5.0,
+   "ballCap": 0.016666666666666666,
+   "earn_r1_3": 5.266666666666667,
+   "earn_r4_8": 3.9846153846153847,
+   "earn_r9p": 2.2467461445914907,
+   "vs_skilled": {
+    "diff": 1.0633333333333332,
+    "lo": 0.54,
+    "hi": 1.5833333333333333,
+    "win": 0.5166666666666667,
+    "tie": 0.12666666666666668,
+    "loss": 0.3566666666666667,
+    "n": 300
+   }
+  },
+  {
+   "shop": "builder",
+   "tapper": "skilled (scripted)",
+   "median": 7.5,
+   "mean": 7.89,
+   "p10": 5.0,
+   "ballCap": 0.0033333333333333335,
+   "earn_r1_3": 4.657222222222222,
+   "earn_r4_8": 2.5848,
+   "earn_r9p": 1.4593783494105037,
+   "vs_skilled": {
+    "diff": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "win": 0.0,
+    "tie": 1.0,
+    "loss": 0.0,
+    "n": 300
+   }
+  },
+  {
+   "shop": "param-default",
+   "tapper": "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-run-v3\\policy.pt",
+   "median": 18.0,
+   "mean": 15.366666666666667,
+   "p10": 5.0,
+   "ballCap": 0.12333333333333334,
+   "earn_r1_3": 12.863333333333333,
+   "earn_r4_8": 68.01555555555555,
+   "earn_r9p": 13.308238636363637,
+   "vs_skilled": {
+    "diff": 5.596666666666667,
+    "lo": 4.85325,
+    "hi": 6.35,
+    "win": 0.77,
+    "tie": 0.03,
+    "loss": 0.2,
+    "n": 300
+   }
+  },
+  {
+   "shop": "param-default",
+   "tapper": "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-v3\\policy.pt",
+   "median": 16.0,
+   "mean": 13.556666666666667,
+   "p10": 4.0,
+   "ballCap": 0.02666666666666667,
+   "earn_r1_3": 10.413333333333334,
+   "earn_r4_8": 46.653333333333336,
+   "earn_r9p": 8.611797765142367,
+   "vs_skilled": {
+    "diff": 3.7866666666666666,
+    "lo": 3.02,
+    "hi": 4.493333333333333,
+    "win": 0.7066666666666667,
+    "tie": 0.03333333333333333,
+    "loss": 0.26,
+    "n": 300
+   }
+  },
+  {
+   "shop": "param-default",
+   "tapper": "C:\\Users\\sille\\ClaudeProjects\\cri-ml-balance\\tools\\ml-balance\\runs\\tap-run\\policy.pt",
+   "median": 13.0,
+   "mean": 11.953333333333333,
+   "p10": 6.0,
+   "ballCap": 0.02666666666666667,
+   "earn_r1_3": 6.295,
+   "earn_r4_8": 9.901538461538461,
+   "earn_r9p": 4.923843603872583,
+   "vs_skilled": {
+    "diff": 2.183333333333333,
+    "lo": 1.55325,
+    "hi": 2.8366666666666664,
+    "win": 0.5733333333333334,
+    "tie": 0.10333333333333333,
+    "loss": 0.3233333333333333,
+    "n": 300
+   }
+  },
+  {
+   "shop": "param-default",
+   "tapper": "skilled (scripted)",
+   "median": 10.0,
+   "mean": 9.77,
+   "p10": 5.0,
+   "ballCap": 0.0033333333333333335,
+   "earn_r1_3": 5.8025,
+   "earn_r4_8": 5.461538461538462,
+   "earn_r9p": 2.7200918050354304,
+   "vs_skilled": {
+    "diff": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "win": 0.0,
+    "tie": 1.0,
+    "loss": 0.0,
+    "n": 300
+   }
+  }
+ ]
+}
