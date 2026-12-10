@@ -7,8 +7,9 @@ played with the learned tapper on full v2 runs. Unattended, checkpointed, resuma
   npm run ml:report -- --run tools/ml-balance/runs/search-v1
 
 Score of a policy on a set of seeds (Chris's default, see ml-balance-plan.md Q1):
-  rounds cleared per run, capped at 25 (a run that reaches the ball cap of 64 balls is a runaway
-  and counts as 25, see 'ballCap' in the report), fitness = 0.5·median + 0.5·p10, plus a
+  rounds cleared per run, capped at 25. A run that reaches the 64-ball cap is a runaway and scores
+  25 + (25 - rounds cleared at that point)/25, so earlier runaways rank higher (see rc_of; the
+  runaway share is reported as 'ballCap'), fitness = 0.5·median + 0.5·p10, plus a
   tie-break 0.05·mean log10(earned ÷ quota over the run).
 Playstyle cell (MAP-Elites): focus bin × main stat × ball-spend bin × relic bin (5×4×4×3).
 Seeds: search seeds start at 2,000,000 and rotate every generation; validation seeds (fixed,
@@ -66,7 +67,12 @@ def parse():
 
 # ─── scoring and descriptors ────────────────────────────────────────────────
 def rc_of(r):
-    return CAP if r["endReason"] == "ballCap" else min(CAP, r["roundsCleared"])
+    """Rounds cleared, capped at CAP. A runaway (reached the 64-ball cap) scores above every
+    non-runaway run, and earlier runaways score higher: CAP + (CAP - round reached) / CAP, so in (CAP, CAP+1].
+    Without this, all runaway strategies tied at CAP and the search could not rank them."""
+    if r["endReason"] == "ballCap":
+        return CAP + (CAP - min(CAP, r["roundsCleared"])) / CAP
+    return min(CAP, r["roundsCleared"])
 
 
 def log_ratio(r):

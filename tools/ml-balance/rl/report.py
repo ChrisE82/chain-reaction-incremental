@@ -75,7 +75,7 @@ def hist_pair(a, b, na, nb, w=640, h=200):
             o.append(f'<rect x="{L + i * bw + j * bw / 2:.1f}" y="{T + ph - hh:.1f}" width="{bw / 2 - 1:.1f}" height="{hh:.1f}" fill="{c}"/>')
         if i % 5 == 0:
             o.append(f'<text x="{L + i * bw + bw / 2:.1f}" y="{T + ph + 14}" font-size="11" text-anchor="middle">{i}</text>')
-    o.append(f'<text x="{L + pw / 2}" y="{h - 2}" font-size="11" text-anchor="middle">rounds cleared ({CAP} = cap or runaway)</text>')
+    o.append(f'<text x="{L + pw / 2}" y="{h - 2}" font-size="11" text-anchor="middle">rounds cleared ({CAP}+ = runaway: reached 64 balls, earlier scores higher)</text>')
     for j, (n, c) in enumerate([(na, COLORS[0]), (nb, COLORS[1])]):
         o.append(f'<rect x="{L + pw + 10}" y="{T + 4 + 16 * j}" width="10" height="10" fill="{c}"/><text x="{L + pw + 24}" y="{T + 13 + 16 * j}" font-size="11">{esc(n[:20])}</text>')
     o.append("</svg>")
@@ -229,7 +229,7 @@ def main():
         cap = np.mean([r["endReason"] == "ballCap" for r in runs])
         big = np.mean([any(x["earned"] > 50 * x["goal"] for x in r["perRound"]) for r in runs])
         if cap > 0.05 or big > 0.1:
-            flags.append(("Runaway income", f"{n}: {pct(big)} of runs earn over 50× the quota in some round; {pct(cap)} reach 64 balls (runaway, counted as {CAP} rounds).",
+            flags.append(("Runaway income", f"{n}: {pct(big)} of runs earn over 50× the quota in some round; {pct(cap)} reach 64 balls (runaway, scored {CAP} to {CAP + 1}, earlier = higher).",
                           f"held-out n={len(runs)}"))
     # bottlenecks
     bott = {}
@@ -321,7 +321,7 @@ th{background:#f4f4f4}td.l,th.l{text-align:left}.heat td{min-width:70px;text-ali
     for n in order:
         s = P[n]["summary"]
         v = vs_hint[n]
-        H.append(f"<tr><td class='l'>{esc(n)}</td><td>{s['median']:.0f}</td><td>{s['p10']:.0f}</td><td>{s['mean']:.1f}</td><td>{pct(s['reach12'])}</td>"
+        H.append(f"<tr><td class='l'>{esc(n)}</td><td>{s['median']:.1f}</td><td>{s['p10']:.1f}</td><td>{s['mean']:.1f}</td><td>{pct(s['reach12'])}</td>"
                  f"<td>{pct(s['ballCap'])}</td><td>{v['diff']:+.1f} ({v['lo']:+.1f}..{v['hi']:+.1f})</td><td>{SL[main_stat(n)]}</td>"
                  f"<td>{s['focus']:.2f}</td><td>{pct(s['ballShare'])}</td><td>{s['relics']:.1f}</td></tr>")
     H.append("</table>")
@@ -410,7 +410,7 @@ th{background:#f4f4f4}td.l,th.l{text-align:left}.heat td{min-width:70px;text-ali
          "## Top strategies", "", "| strategy | median rounds | worst 10% | reach round 12 | vs following the hint |", "|---|---|---|---|---|"]
     for n in order[:6] + ([hint] if hint not in order[:6] else []):
         s, v = P[n]["summary"], vs_hint[n]
-        M.append(f"| {n} | {s['median']:.0f} | {s['p10']:.0f} | {pct(s['reach12'])} | {v['diff']:+.1f} ({v['lo']:+.1f} to {v['hi']:+.1f}) |")
+        M.append(f"| {n} | {s['median']:.1f} | {s['p10']:.1f} | {pct(s['reach12'])} | {v['diff']:+.1f} ({v['lo']:+.1f} to {v['hi']:+.1f}) |")
     M += ["", "## What the best strategy does", ""] + [f"- {x}" for x in plain_policy(names, P[best]["vec"])]
     if held["ablations"].get(best):
         top = sorted(held["ablations"][best].items(), key=lambda kv: kv[1]["diff"])[:4]
