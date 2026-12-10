@@ -2831,6 +2831,12 @@ function init() {
   // If a previous run was left in a failed state, show the "New Run" screen.
   if (getState().round?.runOver) {
     endRound()
+  } else if (getRoundState().clicksLeft <= 0) {
+    // Saved after the last tap (page reloaded on the round-end screen or in the
+    // shop): taps are spent, so the board would ignore every click forever.
+    // Resume the round end instead: cleared -> shop, short -> run over.
+    balls = []
+    endRound()
   }
 
   // ── Gamepad ────────────────────────────────────────────────────────────
