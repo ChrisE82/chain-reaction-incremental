@@ -285,19 +285,28 @@ class Search:
 def fingerprint():
     out = subprocess.run(["node", "--input-type=module", "-e",
                           "import { economyFingerprint } from './tools/ml-balance/fingerprint.mjs'; console.log(economyFingerprint())"],
-                         cwd=ROOT, capture_output=True, text=True)
+                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return out.stdout.strip()
 
 
 def parity_gate(run_dir):
     st_path = os.path.join(run_dir, "parity-quick.json")
+    # A passed gate for this exact economy fingerprint is reused. Detached runs on Windows may not see
+    # the Playwright browser, so the unattended pipeline runs the gate once up front from a normal shell.
+    if os.path.exists(st_path):
+        prev = json.load(open(st_path))
+        fp_now = fingerprint()
+        if prev.get("passed") and prev.get("fingerprint") == fp_now:
+            print(f"parity OK (reused {prev.get('checkedAt')}), fingerprint {fp_now}", flush=True)
+            return fp_now
     print("parity gate: 5 seeds x 3 bots, 4 rounds ...", flush=True)
     r = subprocess.run(["node", "--import", "./tools/ml-balance/register.mjs", "tools/ml-balance/parity.mjs",
-                        "--seeds", "5", "--rounds", "4", "--status", st_path], cwd=ROOT, capture_output=True, text=True)
+                        "--seeds", "5", "--rounds", "4", "--status", st_path], cwd=ROOT, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
     ok = r.returncode == 0
     st = json.load(open(st_path)) if os.path.exists(st_path) else {}
     if not ok or not st.get("passed"):
-        print(r.stdout[-3000:], r.stderr[-3000:])
+        print((r.stdout or "")[-3000:], (r.stderr or "")[-3000:])
         raise SystemExit("PARITY FAILED: the sim does not match the game for this economy. Not searching.")
     print(f"parity OK, fingerprint {st.get('fingerprint')}", flush=True)
     return st.get("fingerprint")

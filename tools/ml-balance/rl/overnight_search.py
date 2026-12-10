@@ -49,7 +49,8 @@ def run(args, logname, tries=2):
     for attempt in range(1, tries + 1):
         log("run: " + " ".join(args))
         with open(os.path.join(RUN, logname), "a", encoding="utf8") as f:
-            r = subprocess.run([PY, "-u"] + args, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
+            r = subprocess.run([PY, "-u"] + args, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         if r.returncode == 0:
             return
         log(f"FAILED ({r.returncode}), attempt {attempt}/{tries}: see {logname}")
