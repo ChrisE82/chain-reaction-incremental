@@ -34,6 +34,9 @@ import { initGamepad, updateGamepad, getAimCursor, setOverlayZone } from './game
 import * as PlayFab from './playfab.js'
 import { fmt, fmtMult, fmtBonus } from './ui/fmt.js'
 import * as RunEnd from './runEnd/index.js'
+import * as Tutorial from './tutorial.js'
+import { initMenu, showMenu, hideMenu, isMenuOpen } from './ui/menu.js'
+import { isMuted, setMuted } from './engine/audio.js'
 import '@fontsource/chakra-petch/500.css'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
@@ -428,6 +431,7 @@ function endChain() {
     onChainEnd(chainLen, chainCoins + bonus, getState().coins, balls.length)
   }
   currentChain = null
+  Tutorial.emit('chainEnd')
 
   // Fire deferred round-end once the last chain fully resolves.
   // Force-shrink any idle balls still on the board so the overlay never
@@ -765,6 +769,7 @@ function triggerAtPoint(vx, vy) {
     }
   }
   startChain()
+  Tutorial.emit('tap')
 
   const cs = clickStats(getState().clicks)
   tapCircles.push({ x: vx, y: vy, maxRadius: cs.tapRadius, curRadius: 0,
@@ -904,7 +909,10 @@ function loop(ts) {
   // Every speed runs the same half-frame step (dt/2), just more or fewer of them per
   // frame (¼× = 1, ½× = 2, 1× = 4, 2× = 8, 5× = 20), so physics, collisions and
   // payouts are identical at every speed.
-  {
+  // Main menu open: the board keeps drifting behind it, but anything mid-flight
+  // (a chain, the round ending) freezes until the player comes back.
+  const frozen = isMenuOpen() && (currentChain || tapCircles.length || _pendingRoundEnd || _waitingForRoundEnd || balls.some(isExplosivelyActive))
+  if (!frozen) {
     const sub = dt / 2
     const steps = Math.round(gameSpeed * STEP_BASE * 2)
     for (let i = 0; i < steps; i++) update(sub)
@@ -962,6 +970,7 @@ function loop(ts) {
   ctx.restore()
 
   updateHUD()
+  Tutorial.tick()
 }
 
 // ─── Background grid ──────────────────────────────────────────────────────
@@ -2724,8 +2733,12 @@ function endRound() {
 }
 
 function newRun() {
+  RunEnd.closeOverlays()
+  closeStatsMini()
+  statsScreen.classList.add('hidden')
   startNewRun()
   RunEnd.onNewRun()
+  Tutorial.onNewRun(getState().runSeed)
   startRound()
 }
 
@@ -2865,19 +2878,25 @@ function init() {
   updateHUD()
   updateRoundHUD()
 
-  // If a previous run was left in a failed state, show the "New Run" screen.
-  if (getState().round?.runOver) {
-    if (!RunEnd.onReloadRunOver({ newRun })) endRound()
-  } else if (getRoundState().clicksLeft <= 0) {
-    // Saved after the last tap (page reloaded on the round-end screen or in the
-    // shop): taps are spent, so the board would ignore every click forever.
-    // Resume the round end instead: cleared -> shop, short -> run over.
-    balls = []
-    endRound()
-  } else {
-    RunEnd.onRoundStart()
-    updateRoundHUD()
+  // Boot into the main menu. Continue runs the deferred resume below once.
+  _bootResume = () => {
+    // If a previous run was left in a failed state, show the "New Run" screen.
+    if (getState().round?.runOver) {
+      if (!RunEnd.onReloadRunOver({ newRun })) endRound()
+    } else if (getRoundState().clicksLeft <= 0) {
+      // Saved after the last tap (page reloaded on the round-end screen or in the
+      // shop): taps are spent, so the board would ignore every click forever.
+      // Resume the round end instead: cleared -> shop, short -> run over.
+      balls = []
+      endRound()
+    } else {
+      RunEnd.onRoundStart()
+      updateRoundHUD()
+    }
   }
+  setupMenu()
+  Tutorial.init(tutorialCtx)
+  showMenu()
 
   // ── Gamepad ────────────────────────────────────────────────────────────
   initGamepad({
@@ -2900,6 +2919,70 @@ function init() {
 
   // ── Economy balance report (console only) ─────────────────────────────
   logBalanceReport()
+}
+
+// ─── Main menu + tutorial wiring ──────────────────────────────────────────
+let _bootResume = null
+
+function runInProgress() {
+  const st = getState(), rd = getRoundState()
+  if (!rd || rd.runOver) return false
+  return rd.number > 1 || rd.clicksLeft < roundClicks(st) || st.coins > 0 || (st.relics?.length ?? 0) > 0
+}
+
+function leaveForNewRun(withTutorial) {
+  _bootResume = null
+  if (runInProgress()) RunEnd.abandonRun()
+  if (withTutorial) Tutorial.replay()
+  newRun()
+}
+
+function setupMenu() {
+  initMenu({
+    info: () => {
+      const rd = getRoundState(), re = RunEnd.menuInfo()
+      return { inProgress: runInProgress() || !!rd?.runOver, runOver: !!rd?.runOver, round: rd?.number ?? 1,
+               labUnlocked: re.labUnlocked, atRisk: re.atRisk }
+    },
+    onContinue: () => { const r = _bootResume; _bootResume = null; r?.() },
+    onNewRun:    () => leaveForNewRun(false),
+    onHowToPlay: () => leaveForNewRun(true),
+    onLab: () => RunEnd.openLab({ title: 'The Lab', onBack: () => {} }),
+    settings: [
+      { id: 'tips',  label: 'Tutorial tips', get: () => Tutorial.tipsOn(), set: v => Tutorial.setTipsOn(v) },
+      { id: 'sound', label: 'Sound',         get: () => !isMuted(),        set: v => setMuted(!v) },
+    ],
+  })
+  document.getElementById('btn-menu')?.addEventListener('click', e => {
+    e.stopPropagation()
+    setSheetOpen(false); closeStatsMini(); hideTip(); cancelArmedHold()
+    showMenu()
+  })
+}
+
+/** What the tutorial needs to know, every frame. */
+function tutorialCtx() {
+  const st = getState(), rd = getRoundState()
+  let screen = 'round'
+  if (isMenuOpen()) screen = 'menu'
+  else if (document.querySelector('.re-overlay') || !roundEndOverlay.classList.contains('hidden') ||
+           !bossRewardOverlay.classList.contains('hidden') || !statsScreen.classList.contains('hidden')) screen = 'modal'
+  else if (!betweenStore.classList.contains('hidden')) screen = 'store'
+  const cheapest = findCheapestColorUpgrade(st)
+  let specials = 0
+  for (const c of COLOR_ORDER) specials += st.colorBuckets[c]?.specialBalls?.length ?? 0
+  return {
+    screen, runSeed: st.runSeed,
+    round: rd.number, isBoss: !!rd.isBoss, clicksLeft: rd.clicksLeft, clicksMax: roundClicks(st), refreshesLeft: rd.refreshesLeft,
+    coins: st.coins, goal: rd.goal, goalMet: st.coins >= rd.goal,
+    canUpgrade: !!cheapest && st.coins >= cheapest.cost,
+    chainActive: !!currentChain || tapCircles.length > 0 || refillInputLock > 0 || _pendingRoundEnd || _waitingForRoundEnd,
+    relics: st.relics?.length ?? 0, specials,
+    earning: RunEnd.menuInfo().earning,
+    docked: isDocked(), sheetOpen: shopPanel.classList.contains('panel-open'),
+    boardRect: { left: gameOffsetX, top: gameOffsetY, right: gameOffsetX + boardScreenW, bottom: gameOffsetY + boardScreenH,
+                 width: boardScreenW, height: boardScreenH },
+  }
 }
 
 function logBalanceReport() {

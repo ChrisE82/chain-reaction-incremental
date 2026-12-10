@@ -182,6 +182,20 @@ function cashOut(rd, newRun, kind = 'cash') {
   openLab({ title: endTitle(s), kind: 'win', rows: endScreenRows(s), newRun })
 }
 
+// ─── Menu hooks ───────────────────────────────────────────────────────────
+
+/** For the main menu: has a boss ever been beaten (Lab visible), and is a pot at risk. */
+export function menuInfo() {
+  return { labUnlocked: meta().unlocked, atRisk: earning() && pot() > 0, earning: earning() }
+}
+/** Leaving a live run from the menu counts as a failed run: the unbanked pot is lost. */
+export function abandonRun() {
+  const st = getState()
+  if (!earning() || st.reSettled) return
+  settle('fail', { round: getRoundState()?.number ?? 0 })
+}
+export function closeOverlays() { closeModal() }
+
 // ═══ Hooks ═════════════════════════════════════════════════════════════════
 
 export function popMult(colorKey) {
@@ -444,7 +458,7 @@ export function onReloadRunOver({ newRun }) {
 
 // ─── The Lab (meta shop between runs) ─────────────────────────────────────
 
-export function openLab({ title = 'The Lab', kind = 'win', rows = [], newRun }) {
+export function openLab({ title = 'The Lab', kind = 'win', rows = [], newRun, onBack }) {
   closeModal()
   const wrap = document.createElement('div')
   wrap.className = 'overlay re-overlay re-lab'
@@ -488,12 +502,22 @@ export function openLab({ title = 'The Lab', kind = 'win', rows = [], newRun }) 
       const id = 'vet_' + c, lv = m.lv[id] ?? 0
       vets.appendChild(row(`Veteran ${colorName(c)}`, `${colorName(c)} starts at level ${lv + 1}`, lv, VET_MAX, vetCost(Math.min(lv, VET_MAX - 1)), mm => { mm.lv[id] = lv + 1 }, COLOR_HEX[c]))
     }
-    const go = document.createElement('button')
-    go.className = 'vb brk can lg'
-    go.setAttribute('data-nav', 'true')
-    go.innerHTML = '&#9654; Start new run'
-    go.onclick = () => { closeModal(); newRun() }
-    wrap.querySelector('.actions').appendChild(go)
+    if (onBack) {
+      const back = document.createElement('button')
+      back.className = 'vb brk' + (newRun ? '' : ' can lg')
+      back.setAttribute('data-nav', 'true')
+      back.innerHTML = '&#8249; Back'
+      back.onclick = () => { closeModal(); onBack() }
+      wrap.querySelector('.actions').appendChild(back)
+    }
+    if (newRun) {
+      const go = document.createElement('button')
+      go.className = 'vb brk can lg'
+      go.setAttribute('data-nav', 'true')
+      go.innerHTML = '&#9654; Start new run'
+      go.onclick = () => { closeModal(); newRun() }
+      wrap.querySelector('.actions').appendChild(go)
+    }
   }
   render()
 }

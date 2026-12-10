@@ -12,6 +12,12 @@ const AUDIO_AHEAD = 0.025
 
 let audioCtx = null
 
+// Sound on/off (main menu settings). Persisted.
+let _muted = false
+try { _muted = localStorage.getItem('poppen_muted') === '1' } catch (_) {}
+export function isMuted() { return _muted }
+export function setMuted(m) { _muted = !!m; try { localStorage.setItem('poppen_muted', _muted ? '1' : '0') } catch (_) {} }
+
 export function getAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)()
   if (audioCtx.state === 'suspended') audioCtx.resume()
@@ -19,6 +25,7 @@ export function getAudio() {
 }
 
 export function playTrigger(n) {
+  if (_muted) return
   try {
     const ac   = getAudio()
     const now  = ac.currentTime + AUDIO_AHEAD
